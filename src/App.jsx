@@ -4447,9 +4447,22 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
           </label>
 
           {s.car_id && (
-            <p className="micro" style={{ marginTop: 14 }}>
-              Est. net profit: <strong>{moneyCents(totals.netProfit)}</strong>
-            </p>
+            <>
+              <Rule />
+              <p className="micro gold">Our cost on this car — private, not printed on the buyer's order</p>
+              <label>
+                <span>What we paid for the car</span>
+                <input value={s.car_cost || ""} onChange={set("car_cost")} inputMode="decimal" placeholder="0.00" />
+              </label>
+              <p className="micro">Repair, cleaning, auction fees &amp; other expenses</p>
+              <LineItems items={s.car_expenses || []} onChange={(v) => setS((prev) => ({ ...prev, car_expenses: v }))} addLabel="Add expense" />
+              {!(num(s.car_cost) > 0) && (
+                <p className="scan-hint warn">No purchase cost is entered, so the whole sale shows as profit. Enter what you paid for the car.</p>
+              )}
+              <p className="micro" style={{ marginTop: 14 }}>
+                Est. net profit: <strong>{moneyCents(totals.netProfit)}</strong>
+              </p>
+            </>
           )}
         </aside>
       </div>
