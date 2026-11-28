@@ -385,7 +385,9 @@ function SiteFooter({ go }) {
 /* ---------- home ---------- */
 const EMPTY_FILTERS = { q: "", make: "", year: "", min: "", max: "", sort: "new" };
 
-function Home({ cars, ready, open }) {
+function Home({ cars: allCars, ready, open }) {
+  // Sold cars come off the public list (their own link still opens, marked "No longer available").
+  const cars = useMemo(() => allCars.filter((c) => !c.sold), [allCars]);
   const [f, setF] = useState(EMPTY_FILTERS);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
