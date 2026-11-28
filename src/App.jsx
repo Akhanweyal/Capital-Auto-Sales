@@ -2886,6 +2886,9 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify }) {
           <button type="button" className="mini" onClick={() => setPrintDoc("buyersGuide")}>
             Print Buyer's Guide
           </button>
+          <button type="button" className="mini" onClick={() => setPrintDoc("odometer")}>
+            Print odometer statement
+          </button>
           <button type="button" className="mini" onClick={() => setPrintDoc("notReady")}>
             Print "Not Ready" lot tag
           </button>
@@ -2972,6 +2975,11 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify }) {
               pctParts: v.warrantyPctParts,
             }}
           />
+        </PrintPortal>
+      )}
+      {printDoc === "odometer" && (
+        <PrintPortal>
+          <OdometerStatement vehicle={v} />
         </PrintPortal>
       )}
       {printDoc === "notReady" && (
@@ -3109,6 +3117,11 @@ function SalesList({ sales, onNew, onEdit, onDelete }) {
                   ) : (
                     <span className="chip">Draft</span>
                   )}
+                  {s.finalized && (s.buyer && s.buyer.dmvPaid ? (
+                    <span className="chip chip-live">DMV paid{s.buyer.dmvPaidDate ? " " + s.buyer.dmvPaidDate : ""}</span>
+                  ) : (
+                    <span className="chip">DMV not yet paid</span>
+                  ))}
                 </div>
               </div>
               <div className="row-acts">
@@ -4468,6 +4481,32 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
       </div>
 
       <div className="cost-section">
+        <p className="micro gold">DMV — title &amp; registration (private, not printed)</p>
+        <p className="scan-hint">
+          Tick this when you've applied at DMV for the buyer's title and plates and paid the sales tax and fees you collected.
+        </p>
+        <div className="fields">
+          <label className="check full">
+            <input type="checkbox" checked={!!s.buyer.dmvPaid} onChange={set("buyer.dmvPaid")} />
+            <span>DMV application made and fees paid</span>
+          </label>
+          <label>
+            <span>Date paid</span>
+            <input type="date" value={s.buyer.dmvPaidDate || ""} onChange={set("buyer.dmvPaidDate")} />
+          </label>
+          <label>
+            <span>Amount paid to DMV ($)</span>
+            <input value={s.buyer.dmvAmount || ""} onChange={set("buyer.dmvAmount")} inputMode="decimal" />
+          </label>
+          <label className="full">
+            <span>Receipt / note</span>
+            <input value={s.buyer.dmvNote || ""} onChange={set("buyer.dmvNote")} placeholder="e.g. receipt #, tax $323.66 + registration $30.75 + title $15" />
+          </label>
+        </div>
+        <p className="scan-hint">Scan the DMV receipt into the Document archive below.</p>
+      </div>
+
+      <div className="cost-section">
         <p className="micro gold">Warranty disclosed to this buyer</p>
         <p className="scan-hint">
           Pulled in from the car's listing terms when you picked the vehicle — adjust here if this
@@ -4549,6 +4588,9 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
         <button className="linkish" onClick={() => setPrintDoc("buyersGuide")}>
           Print Buyer's Guide
         </button>
+        <button className="linkish" onClick={() => setPrintDoc("odometer")}>
+          Print odometer statement
+        </button>
         <button className="linkish" onClick={onCancel}>
           Cancel
         </button>
@@ -4557,6 +4599,11 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
       {printDoc === "buyersOrder" && (
         <PrintPortal>
           <SaleDocument s={s} totals={totals} />
+        </PrintPortal>
+      )}
+      {printDoc === "odometer" && (
+        <PrintPortal>
+          <OdometerStatement vehicle={s.vehicle} buyer={s.buyer} date={s.sale_date} />
         </PrintPortal>
       )}
       {printDoc === "buyersGuide" && (
@@ -5279,6 +5326,72 @@ export function BuyerGuideDocument({ vehicle, warranty, serviceContract }) {
           violates federal law (16 C.F.R. 455).
         </p>
       </section>
+    </div>
+  );
+}
+
+// Odometer disclosure statement (federal wording, 49 CFR 580.5): the seller
+// states the mileage and the buyer acknowledges it. Printed with each car so it
+// can go to DMV with the title paperwork and stay in the car's file. The buyer
+// part is blank unless a sale is passed in.
+export function OdometerStatement({ vehicle, buyer, date }) {
+  const v = vehicle || {};
+  const b = buyer || {};
+  const miles = v.mileage ? Number(String(v.mileage).replace(/[^0-9]/g, "")).toLocaleString("en-US") : "";
+  const buyerAddr = [b.address, [b.city, b.state, b.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const L = ({ label, children, w }) => (
+    <div className="odo-f" style={w ? { flex: w } : undefined}>
+      <span className="odo-l">{label}</span>
+      <span className="odo-v">{children || " "}</span>
+    </div>
+  );
+  return (
+    <div className="print-area sale-doc odo-doc">
+      <h2>ODOMETER DISCLOSURE STATEMENT</h2>
+      <p className="odo-sub">Federal law (and State law, if applicable) requires that you state the mileage upon transfer of ownership.</p>
+
+      <p className="odo-h">Vehicle</p>
+      <div className="odo-row">
+        <L label="Year">{v.year}</L>
+        <L label="Make">{v.make}</L>
+        <L label="Model / body type" w={2}>{[v.model, v.trim].filter(Boolean).join(" ")}</L>
+      </div>
+      <div className="odo-row">
+        <L label="Vehicle Identification Number (VIN)" w={3}>{v.vin}</L>
+        <L label="Date of statement">{date || ""}</L>
+      </div>
+
+      <p className="odo-h">Seller (transferor)</p>
+      <div className="odo-row">
+        <L label="Printed name" w={2}>{DEALER.legalName}</L>
+        <L label="Address" w={3}>{`${DEALER.address}, ${DEALER.city}`}</L>
+      </div>
+
+      <p className="odo-cert">
+        I, the seller named above, state that the odometer of the vehicle described above now reads{" "}
+        <b className="odo-miles">{miles || "____________"}</b> miles (no tenths) and to the best of my knowledge it reflects the
+        actual mileage of the vehicle, unless one of the following statements is checked:
+      </p>
+      <p className="odo-chk">☐ (1) I hereby certify that to the best of my knowledge the odometer reading reflects the amount of mileage in excess of its mechanical limits.</p>
+      <p className="odo-chk">☐ (2) I hereby certify that the odometer reading is NOT the actual mileage. <b>WARNING — ODOMETER DISCREPANCY.</b></p>
+
+      <div className="odo-row odo-sig">
+        <L label="Seller's signature" w={3}> </L>
+        <L label="Printed name of person signing" w={2}> </L>
+        <L label="Date"> </L>
+      </div>
+
+      <p className="odo-h">Buyer (transferee)</p>
+      <div className="odo-row">
+        <L label="Printed name" w={2}>{b.name}</L>
+        <L label="Address" w={3}>{buyerAddr}</L>
+      </div>
+      <p className="odo-cert">I, the buyer, acknowledge the mileage stated above.</p>
+      <div className="odo-row odo-sig">
+        <L label="Buyer's signature" w={3}> </L>
+        <L label="Printed name" w={2}>{b.name}</L>
+        <L label="Date"> </L>
+      </div>
     </div>
   );
 }

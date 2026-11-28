@@ -571,3 +571,17 @@ button{font:inherit;cursor:pointer}
 
 .shop-hide{display:none !important}
 .shop-line.mech{grid-template-columns:96px 1fr 80px 28px}
+
+/* odometer disclosure statement */
+.odo-doc{padding:24px 28px;font-size:13px;line-height:1.45}
+.odo-doc h2{font-size:22px;text-align:center;margin:0 0 6px;letter-spacing:.04em}
+.odo-sub{text-align:center;font-size:11px;margin:0 0 14px}
+.odo-h{font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:12px;margin:16px 0 4px;border-bottom:2px solid #111}
+.odo-row{display:flex;gap:12px;margin:8px 0}
+.odo-f{flex:1;display:flex;flex-direction:column}
+.odo-l{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#444}
+.odo-v{border-bottom:1px solid #111;min-height:24px;padding-top:4px;font-size:14px}
+.odo-sig .odo-v{min-height:38px}
+.odo-cert{margin:14px 0 8px}
+.odo-miles{font-size:18px;border-bottom:1px solid #111;padding:0 8px}
+.odo-chk{margin:6px 0 6px 12px}
