@@ -3920,11 +3920,20 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
   // car, instead of paying it to us on this order. Then it isn't collected here
   // (tax of 0 on the order); the estimate is still printed for his information.
   const atDmv = !!(s.buyer && s.buyer.taxAtDmv);
+  // A finalized sale keeps its tax figure, except when the "buyer pays at DMV"
+  // box is changed on it (e.g. tax was collected by mistake and is being returned).
+  const wasAtDmv = !!(existing && existing.buyer && existing.buyer.taxAtDmv);
   useEffect(() => {
-    if (locked) return;
-    const tax = atDmv ? 0 : calcVaTax(num(s.vehicle_price) + num(s.accessories) + num(s.processing_fee));
+    let tax;
+    if (locked) {
+      if (atDmv === wasAtDmv) tax = Number(existing.sales_tax) || 0;
+      else tax = atDmv ? 0 : calcVaTax(num(s.vehicle_price) + num(s.accessories) + num(s.processing_fee));
+    } else {
+      tax = atDmv ? 0 : calcVaTax(num(s.vehicle_price) + num(s.accessories) + num(s.processing_fee));
+    }
     setS((prev) => (Number(prev.sales_tax) === tax ? prev : { ...prev, sales_tax: tax }));
-  }, [locked, atDmv, s.vehicle_price, s.accessories, s.processing_fee]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locked, atDmv, wasAtDmv, s.vehicle_price, s.accessories, s.processing_fee]);
 
   const set = (path) => (e) =>
     setS((prev) => setPath(prev, path, e.target.type === "checkbox" ? e.target.checked : e.target.value));
@@ -4371,7 +4380,7 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
             <strong>{moneyCents(s.sales_tax)}</strong>
           </div>
           <label className="check" style={{ gridColumn: "1 / -1" }}>
-            <input type="checkbox" checked={atDmv} disabled={locked} onChange={set("buyer.taxAtDmv")} />
+            <input type="checkbox" checked={atDmv} onChange={set("buyer.taxAtDmv")} />
             <span>Buyer will pay the sales &amp; use tax to DMV himself (not collected on this order)</span>
           </label>
           <p className="scan-hint" style={{ marginTop: -4 }}>
@@ -4379,6 +4388,11 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
               ? `Left off this order's total. DMV will charge him about ${moneyCents(calcVaTax(totals.cashPrice))} when he titles the car; the order says so.`
               : "Figured on the full cash price above ($75 minimum). Virginia gives no tax credit for a trade-in, so the trade doesn't lower this."}
           </p>
+          {locked && atDmv !== wasAtDmv && (
+            <p className="scan-hint warn">
+              This sale was already finalized, so this changes the signed order. Click “Save without finalizing” (it stays finalized), then print a corrected Buyer's Order for the buyer to sign. Keep the old signed copy in the file, and note the refund of the tax in the Document archive.
+            </p>
+          )}
           <label>
             <span>License fee</span>
             <input value={s.license_fee} onChange={set("license_fee")} inputMode="decimal" />
