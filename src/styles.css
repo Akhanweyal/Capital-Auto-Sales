@@ -585,3 +585,6 @@ button{font:inherit;cursor:pointer}
 .odo-cert{margin:14px 0 8px}
 .odo-miles{font-size:18px;border-bottom:1px solid #111;padding:0 8px}
 .odo-chk{margin:6px 0 6px 12px}
+.vo-dmvnote{border:2px solid #111;padding:8px 10px;margin-top:10px;font-size:12px;line-height:1.45}
+.vo-dmvnote p{margin:0 0 8px}
+.vo-dmvnote .vo-init{margin:14px 0 2px;font-weight:700}

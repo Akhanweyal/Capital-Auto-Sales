@@ -3119,7 +3119,9 @@ function SalesList({ sales, onNew, onEdit, onDelete }) {
                   ) : (
                     <span className="chip">Draft</span>
                   )}
-                  {s.finalized && (s.buyer && s.buyer.dmvPaid ? (
+                  {s.finalized && s.buyer && s.buyer.ownDmv ? (
+                    <span className="chip">Buyer handles DMV</span>
+                  ) : s.finalized && (s.buyer && s.buyer.dmvPaid ? (
                     <span className="chip chip-live">DMV paid{s.buyer.dmvPaidDate ? " " + s.buyer.dmvPaidDate : ""}</span>
                   ) : (
                     <span className="chip">DMV not yet paid</span>
@@ -4380,6 +4382,22 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
             <strong>{moneyCents(s.sales_tax)}</strong>
           </div>
           <label className="check" style={{ gridColumn: "1 / -1" }}>
+            <input
+              type="checkbox"
+              checked={!!(s.buyer && s.buyer.ownDmv)}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setS((prev) => ({
+                  ...prev,
+                  buyer: { ...prev.buyer, ownDmv: on, taxAtDmv: on },
+                  title_fee: on ? 0 : 15,
+                  registration_fee: on ? 0 : 30.75,
+                }));
+              }}
+            />
+            <span>Customer does their own DMV work — tax, title and registration paid by the buyer at DMV (none collected here). Prints the remark with dealer &amp; buyer initials.</span>
+          </label>
+          <label className="check" style={{ gridColumn: "1 / -1" }}>
             <input type="checkbox" checked={atDmv} onChange={set("buyer.taxAtDmv")} />
             <span>Buyer will pay the sales &amp; use tax to DMV himself (not collected on this order)</span>
           </label>
@@ -4822,6 +4840,17 @@ export function SaleDocument({ s, totals }) {
           {/* Statutory — § 46.2-1530(A): boldface, no smaller than 18-point,
               on the face of the order. */}
           <div className="vo-noliab">NO LIABILITY INSURANCE INCLUDED</div>
+          {b.ownDmv && (
+            <div className="vo-dmvnote">
+              <p>
+                <b>REMARKS:</b> Customer to do their own DMV work — title, registration and VA sales &amp; use tax are paid by the
+                buyer directly to DMV. None of these were collected by the dealer.
+              </p>
+              <p className="vo-init">
+                Dealer initials: ________ &nbsp;&nbsp;&nbsp; Buyer initials: ________
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="vo-col">
