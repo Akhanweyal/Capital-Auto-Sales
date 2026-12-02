@@ -1024,6 +1024,66 @@ function Admin({ go, say }) {
     );
   }
 
+  // A lister's login: can add new cars (saved as drafts) and look at the list — nothing else.
+  if (profile && profile.role === "lister") {
+    return (
+      <div className="admin">
+        <header className="adbar">
+          <div className="wrap adbar-in">
+            <div className="brand">
+              <Badge size={40} />
+              <span className="brand-txt">
+                <strong>ADD</strong>
+                <em>A CAR</em>
+              </span>
+            </div>
+            <div className="adbar-right">
+              {!editing && (
+                <button className="btn btn-gold" onClick={() => setEditing("new")}>
+                  + Add a car
+                </button>
+              )}
+              <button className="btn btn-ghost" onClick={() => signOut()}>
+                Sign out
+              </button>
+            </div>
+          </div>
+        </header>
+        <main className="wrap adbody">
+          {editing ? (
+            <CarForm
+              car={null}
+              cars={cars}
+              adder
+              onCancel={() => setEditing(null)}
+              onSaved={(saved) => {
+                setCars((cs) => (cs.some((c) => c.id === saved.id) ? cs : [saved, ...cs]));
+                setEditing(null);
+                notify("Car saved as a draft. The owner will review it and publish it.");
+              }}
+              notify={notify}
+            />
+          ) : (
+            <>
+              <p className="scan-hint">
+                You can add new cars here. They are saved as drafts for the owner to review and publish. Once saved, a car can only be changed by the owner.
+              </p>
+              <ul className="docs-list">
+                {cars.map((c) => (
+                  <li key={c.id}>
+                    <span className={"doc-tag " + (c.sold ? "doc-sale" : "doc-other")}>{c.sold ? "sold" : c.published ? "live" : "draft"}</span>
+                    <span className="doc-name">{title(c)}{c.vin ? " · " + c.vin : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </main>
+        {toast && <div className="toast">{toast}</div>}
+      </div>
+    );
+  }
+
   const newLeads = leads.filter((l) => !l.handled).length;
 
   // An open car or sale form covers the tabs' content, so leaving it has to
@@ -2053,7 +2113,7 @@ function TestDrivePanel({ carId, vin, vehicle, notify }) {
   );
 }
 
-function CarForm({ car, cars = [], onCancel, onSaved, notify }) {
+function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
   const [v, setV] = useState(car ? { ...BLANK, ...car } : BLANK);
   const [photos, setPhotos] = useState(car ? car.photos : []);
   const [cost, setCost] = useState("");
@@ -2500,7 +2560,7 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify }) {
       trim: (v.trim || "").trim(),
       vin: (v.vin || "").trim(),
       description: (v.description || "").trim(),
-      published: publish,
+      published: adder ? false : publish,
       sold: car ? car.sold : false,
       photos,
     };
@@ -2522,11 +2582,11 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify }) {
         );
       }
       try {
-        await upsertCarCost(saved.id, { cost: Number(cost) || 0, expenses });
+        if (!adder) await upsertCarCost(saved.id, { cost: Number(cost) || 0, expenses });
       } catch (e) {
         notify("Saved the car, but the cost/expenses didn't save. Edit the car again to retry.");
       }
-      if (pendingDocs.length) {
+      if (!adder && pendingDocs.length) {
         const vehicleLabel = `${payload.year} ${payload.make} ${payload.model}`.trim();
         let failed = 0;
         for (const p of pendingDocs) {
@@ -2897,7 +2957,7 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify }) {
         </div>
       </div>
 
-      <div className="cost-section">
+      <div className="cost-section" style={adder ? { display: "none" } : undefined}>
         <p className="micro gold">Cost &amp; expenses — private, never shown on the website</p>
         <div className="fields">
           <label>
@@ -2917,7 +2977,7 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify }) {
         )}
       </div>
 
-      <div className="cost-section">
+      <div className="cost-section" style={adder ? { display: "none" } : undefined}>
         <p className="micro gold">
           Document archive — bill of sale, title, repair receipts — private, never shown on the
           website
@@ -2937,7 +2997,7 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify }) {
         />
       </div>
 
-      <div className="cost-section">
+      <div className="cost-section" style={adder ? { display: "none" } : undefined}>
         <p className="micro gold">Test drives — private, never shown on the website</p>
         {car && car.id ? (
           <TestDrivePanel
@@ -2954,11 +3014,13 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify }) {
       {err && <p className="err">{err}</p>}
 
       <div className="form-acts">
-        <button className="btn btn-gold" disabled={busy || uploading > 0} onClick={() => save(true)}>
-          {busy ? "Saving…" : car ? "Save and publish" : "Publish to the website"}
-        </button>
-        <button className="btn btn-navy" disabled={busy || uploading > 0} onClick={() => save(false)}>
-          Save as draft
+        {!adder && (
+          <button className="btn btn-gold" disabled={busy || uploading > 0} onClick={() => save(true)}>
+            {busy ? "Saving…" : car ? "Save and publish" : "Publish to the website"}
+          </button>
+        )}
+        <button className={"btn " + (adder ? "btn-gold" : "btn-navy")} disabled={busy || uploading > 0} onClick={() => save(false)}>
+          {adder ? (busy ? "Saving…" : "Save car") : "Save as draft"}
         </button>
         <button className="linkish" onClick={onCancel}>
           Cancel
@@ -3791,7 +3853,7 @@ function TeamPanel({ notify, myId }) {
         <b>Partners</b> can add cars, run sales, and see everything you can — the only thing kept
         admin-only is this screen. A <b>mechanic</b> sees repair work tickets only (no sales, costs, documents or
         money). To add someone, create their login in the Supabase dashboard (Authentication → Users → Add
-        user); they show up here as a partner — switch them to Mechanic right away if that is what they are.
+        user); they show up here as a partner — switch them to Mechanic or Lister right away if that is what they are. A <b>lister</b> can only add new cars (saved as drafts) — they cannot change or delete anything.
       </p>
       {team === null ? (
         <p className="scan-hint">Loading…</p>
@@ -3808,6 +3870,7 @@ function TeamPanel({ notify, myId }) {
                 <option value="admin">Admin</option>
                 <option value="partner">Partner</option>
                 <option value="mechanic">Mechanic</option>
+                <option value="lister">Lister (add cars only)</option>
               </select>
             </li>
           ))}
