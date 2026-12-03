@@ -428,7 +428,7 @@ button{font:inherit;cursor:pointer}
   .filterbar{grid-template-columns:1fr 1fr}
   .fb-search{grid-column:1/-1}
   .grid{grid-template-columns:repeat(2,1fr)}
-  .detail-grid{grid-template-columns:1fr}
+  .detail-grid{grid-template-columns:minmax(0,1fr)}
   .panel{position:static}
   .foot-in{grid-template-columns:1fr 1fr}
   .fields{grid-template-columns:repeat(2,1fr)}
@@ -439,7 +439,7 @@ button{font:inherit;cursor:pointer}
 @media (max-width:620px){
   .topbar-addr{display:none}
   .brand-txt strong{font-size:17px}
-  .grid{grid-template-columns:1fr}
+  .grid{grid-template-columns:minmax(0,1fr)}
   .filterbar{grid-template-columns:1fr}
   .foot-in{grid-template-columns:1fr}
   .fields{grid-template-columns:1fr}
@@ -588,3 +588,9 @@ button{font:inherit;cursor:pointer}
 .vo-dmvnote{border:2px solid #111;padding:8px 10px;margin-top:10px;font-size:12px;line-height:1.45}
 .vo-dmvnote p{margin:0 0 8px}
 .vo-dmvnote .vo-init{margin:14px 0 2px;font-weight:700}
+
+/* Phones: a wide row (the photo thumbnails) must scroll inside its own box, never
+   stretch the page — otherwise the browser zooms the whole page out. */
+.detail-grid>*{min-width:0}
+.thumbs{max-width:100%}
+html,body{max-width:100%;overflow-x:hidden}
