@@ -33,3 +33,30 @@ export async function loadDocumentPages(doc) {
   }
   throw new Error("unsupported file type");
 }
+
+// Print one stored document straight from the site: it is turned into page
+// pictures and sent to the browser's print dialog through a hidden frame, so
+// the person never has to download or open the file first.
+export async function printStoredDocument(doc) {
+  const { pages } = await loadDocumentPages(doc);
+  const name = String(doc.label || doc.file_name || "Document").replace(/[<>&"]/g, "");
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  document.body.appendChild(frame);
+  const d = frame.contentDocument;
+  d.open();
+  d.write(
+    `<!doctype html><html><head><meta charset="utf-8"><title>${name}</title><style>` +
+      `@page{margin:.4in}html,body{margin:0}` +
+      `img{display:block;width:100%;max-height:10.1in;object-fit:contain;page-break-after:always}` +
+      `img:last-child{page-break-after:auto}</style></head><body>` +
+      pages.map((src) => `<img src="${src}" alt="">`).join("") +
+      `</body></html>`
+  );
+  d.close();
+  await Promise.all(Array.from(d.images).map((im) => (im.decode ? im.decode().catch(() => {}) : Promise.resolve())));
+  frame.contentWindow.focus();
+  frame.contentWindow.print();
+  setTimeout(() => frame.remove(), 120000);
+}

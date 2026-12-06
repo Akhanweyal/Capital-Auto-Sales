@@ -35,7 +35,7 @@ import { readVehicleDocument, imagesForAI, interpretAIReading } from "./lib/auct
 import { DOC_CATEGORIES, uploadDocument, fetchDocuments, signedDocUrl } from "./lib/documents.js";
 import { logTestDrive, fetchTestDrives, fetchAllTestDrives, markReturned, OPERATOR_TYPES } from "./lib/testDrives.js";
 import { buildVehicleRecords, recordsToCsv, RETENTION_YEARS, STATUS_TEXT } from "./lib/records.js";
-import { loadDocumentPages } from "./lib/recordsPrint.js";
+import { loadDocumentPages, printStoredDocument } from "./lib/recordsPrint.js";
 import { postText } from "./lib/social.js";
 import Shop from "./Shop.jsx";
 import { fetchCarRecon } from "./lib/shop.js";
@@ -1832,6 +1832,15 @@ function DocumentsPanel({
     }
   };
 
+  const printDocFile = async (doc) => {
+    notify("Getting it ready to print…");
+    try {
+      await printStoredDocument(doc);
+    } catch (e) {
+      notify("Couldn't print that one here — use View and print it from there.");
+    }
+  };
+
   const list = pendingMode ? pendingDocs || [] : docs;
 
   return (
@@ -1906,6 +1915,9 @@ function DocumentsPanel({
               <span className="doc-date">{new Date(d.created_at).toLocaleDateString()}</span>
               <button type="button" className="linkish" onClick={() => view(d)}>
                 View
+              </button>
+              <button type="button" className="linkish" onClick={() => printDocFile(d)}>
+                Print
               </button>
             </li>
           ))}
@@ -3251,6 +3263,15 @@ function DocumentsAudit({ notify, cars = [] }) {
     }
   };
 
+  const printDocFile = async (doc) => {
+    notify("Getting it ready to print…");
+    try {
+      await printStoredDocument(doc);
+    } catch (e) {
+      notify("Couldn't print that one here — use View and print it from there.");
+    }
+  };
+
   return (
     <div className="form">
       <p className="micro gold">Search every document on file</p>
@@ -3320,6 +3341,9 @@ function DocumentsAudit({ notify, cars = [] }) {
                   <span className="doc-date">{new Date(d.created_at).toLocaleDateString()}</span>
                   <button type="button" className="linkish" onClick={() => view(d)}>
                     View
+                  </button>
+                  <button type="button" className="linkish" onClick={() => printDocFile(d)}>
+                    Print
                   </button>
                 </li>
               ))}
@@ -3498,6 +3522,15 @@ function VehicleFile({ rec, onBack, notify }) {
     }
   };
 
+  const printDocFile = async (d) => {
+    notify("Getting it ready to print…");
+    try {
+      await printStoredDocument(d);
+    } catch (e) {
+      notify("Couldn't print that one here — use View and print it from there.");
+    }
+  };
+
   const partsOf = (sale) => {
     const s = { ...BLANK_SALE, ...sale };
     return { s, totals: saleTotals(s) };
@@ -3615,6 +3648,9 @@ function VehicleFile({ rec, onBack, notify }) {
                     </span>
                     <button type="button" className="linkish" onClick={() => view(d)}>
                       View
+                    </button>
+                    <button type="button" className="linkish" onClick={() => printDocFile(d)}>
+                      Print
                     </button>
                   </li>
                 ))}
