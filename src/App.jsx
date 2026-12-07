@@ -38,7 +38,7 @@ import { buildVehicleRecords, recordsToCsv, RETENTION_YEARS, STATUS_TEXT } from 
 import { loadDocumentPages, printStoredDocument } from "./lib/recordsPrint.js";
 import { postText } from "./lib/social.js";
 import Shop from "./Shop.jsx";
-import { fetchCarRecon } from "./lib/shop.js";
+import { fetchCarRecon, linkTicketsToCar } from "./lib/shop.js";
 
 /* ============================================================
    YOUR BUSINESS DETAILS — edit this block and nothing else
@@ -2360,9 +2360,9 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
     }
   };
 
+  const [costLoaded, setCostLoaded] = useState(!car);
   useEffect(() => {
     if (!car) return;
-    fetchCarRecon(car.id).then(setRecon).catch(() => {});
     fetchCarCost(car.id)
       .then((c) => {
         if (c) {
@@ -2370,8 +2370,29 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
           setExpenses(c.expenses || []);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .then(() => setCostLoaded(true));
   }, [car]);
+
+  // Shop tickets for this car (linked, or entered with its VIN): looked up when the
+  // car is opened and whenever its VIN changes, and listed below as one expense per ticket.
+  useEffect(() => {
+    if (adder) return;
+    const t = setTimeout(() => {
+      fetchCarRecon(car && car.id, v.vin).then((r) => setRecon(r || { cost: 0, items: [], tickets: [] })).catch(() => {});
+    }, 500);
+    return () => clearTimeout(t);
+  }, [car, v.vin, adder]);
+
+  useEffect(() => {
+    if (adder || !costLoaded || recon === null) return;
+    const fresh = recon && recon.items ? shopLines(recon) : [];
+    setExpenses((prev) => {
+      const have = prev.filter(isShopLine);
+      if (JSON.stringify(have) === JSON.stringify(fresh)) return prev;
+      return [...prev.filter((x) => !isShopLine(x)), ...fresh];
+    });
+  }, [recon, costLoaded, adder]);
 
   const set = (k) => (e) =>
     setV({ ...v, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
@@ -2594,7 +2615,10 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
         );
       }
       try {
-        if (!adder) await upsertCarCost(saved.id, { cost: Number(cost) || 0, expenses });
+        if (!adder) {
+          await linkTicketsToCar(saved.id, payload.vin).catch(() => {});
+          await upsertCarCost(saved.id, { cost: Number(cost) || 0, expenses });
+        }
       } catch (e) {
         notify("Saved the car, but the cost/expenses didn't save. Edit the car again to retry.");
       }
@@ -2983,8 +3007,7 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
         <LineItems items={expenses} onChange={setExpenses} addLabel="Add expense" />
         {recon && recon.cost > 0 && (
           <p className="scan-hint" style={{ marginTop: 10 }}>
-            Shop work on this car (tickets {recon.tickets.join(", ")}): <b>{moneyCents(recon.cost)}</b> total (labor + parts + outside work) — kept on the Repair shops
-            tab and added to the expenses when you make its buyer's order. Don't re-enter it above.
+            The “Shop ticket” lines above come from the Repair shops tab (tickets {recon.tickets.join(", ")}) — each at its full labor + parts + outside-work total, <b>{moneyCents(recon.cost)}</b> in all. They update by themselves; don't type them again. Press Save to keep them on the car.
           </p>
         )}
       </div>
@@ -3948,7 +3971,7 @@ function CarPicker({ cars, onPick }) {
 }
 
 // One expense line per shop ticket, so each ticket and its price is visible on the sale.
-const isShopLine = (x) => { const l = (x && x.label) || ""; return l.startsWith("Shop work (tickets") || l.startsWith("Shop ticket "); };
+export const isShopLine = (x) => { const l = (x && x.label) || ""; return l.startsWith("Shop work (tickets") || l.startsWith("Shop ticket "); };
 const shopLines = (g) => g.items.map((i) => ({ label: `Shop ticket ${i.num}${i.desc ? " — " + i.desc : ""}`, amount: i.amount }));
 
 function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
@@ -3997,12 +4020,14 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
       // against the profit. It's a normal expense line — delete it if the same
       // repair was already entered by hand on the car. (Runs after the cost
       // above has loaded so it isn't overwritten.)
-      .then(() => fetchCarRecon(car.id))
+      .then(() => fetchCarRecon(car.id, car.vin))
       .then((g) => {
-        if (!g || !(g.cost > 0)) return;
+        if (!g || !(g.cost > 0)) {
+          setS((prev) => ((prev.car_expenses || []).some(isShopLine) ? { ...prev, car_expenses: prev.car_expenses.filter((x) => !isShopLine(x)) } : prev));
+          return;
+        }
         setS((prev) => {
-          if ((prev.car_expenses || []).some(isShopLine)) return prev;
-          return { ...prev, car_expenses: [...(prev.car_expenses || []), ...shopLines(g)] };
+          return { ...prev, car_expenses: [...(prev.car_expenses || []).filter((x) => !isShopLine(x)), ...shopLines(g)] };
         });
       })
       .catch(() => {});
@@ -4013,7 +4038,7 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
   const refreshShopCost = async () => {
     if (!s.car_id) return;
     try {
-      const g = await fetchCarRecon(s.car_id);
+      const g = await fetchCarRecon(s.car_id, s.vehicle && s.vehicle.vin);
       setS((prev) => {
         const rest = (prev.car_expenses || []).filter((x) => !isShopLine(x));
         if (!g || !(g.cost > 0)) {

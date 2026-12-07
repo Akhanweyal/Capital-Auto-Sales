@@ -304,12 +304,28 @@ export async function saveSettings(s) {
 }
 
 // Real shop cost of one inventory car (used by the car and sale forms).
-export async function fetchCarRecon(carId) {
-  const [tickets, settings] = await Promise.all([
-    supabase.from("shop_tickets").select("*").eq("car_id", carId).eq("source", "dealer"),
-    fetchSettings().catch(() => DEFAULT_SETTINGS),
-  ]);
-  if (tickets.error) throw tickets.error;
-  const list = (tickets.data || []).map(ticketFromRow);
-  return reconByCar(list.map((t) => ({ ...t, carId })), settings)[carId] || null;
+// All dealer tickets for one car: the ones linked to it, plus any entered with just
+// its VIN that were never linked (so work done before the car was added still counts).
+export async function fetchCarRecon(carId, vin) {
+  const v = (vin || "").trim().toUpperCase();
+  const queries = [];
+  if (carId) queries.push(supabase.from("shop_tickets").select("*").eq("car_id", carId).eq("source", "dealer"));
+  if (v.length >= 11) queries.push(supabase.from("shop_tickets").select("*").is("car_id", null).eq("source", "dealer").filter("vehicle->>vin", "eq", v));
+  if (!queries.length) return null;
+  const [settings, ...res] = await Promise.all([fetchSettings().catch(() => DEFAULT_SETTINGS), ...queries]);
+  const byId = new Map();
+  res.forEach((r) => {
+    if (r.error) throw r.error;
+    (r.data || []).forEach((row) => byId.set(row.id, row));
+  });
+  const list = [...byId.values()].map(ticketFromRow).sort((a, b) => String(a.num).localeCompare(String(b.num), undefined, { numeric: true }));
+  const key = carId || "vin";
+  return reconByCar(list.map((t) => ({ ...t, carId: key })), settings)[key] || null;
+}
+
+// Attach never-linked dealer tickets that carry this VIN to the car.
+export async function linkTicketsToCar(carId, vin) {
+  const v = (vin || "").trim().toUpperCase();
+  if (!carId || v.length < 11) return;
+  await supabase.from("shop_tickets").update({ car_id: carId }).is("car_id", null).eq("source", "dealer").filter("vehicle->>vin", "eq", v);
 }

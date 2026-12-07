@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { PrintPortal, usePrintDoc } from "./App.jsx";
+import { PrintPortal, usePrintDoc, isShopLine } from "./App.jsx";
 import { fetchCarCost, upsertCarCost } from "./lib/db.js";
 import { STATUS_LABEL, n2, carCost, ticketTotals } from "./lib/shop.js";
 
@@ -66,7 +66,9 @@ export default function CarRecon({ car, tickets, settings, onBack, onOpen }) {
     .filter((t) => t.source === "dealer" && t.carId === car.id && t.status !== "void")
     .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   const ticketCost = mine.reduce((s, t) => s + carCost(t), 0);
-  const extraCost = (extras || []).reduce((s, x) => s + n2(x.amount), 0);
+  // Shop-ticket lines saved on the car are the tickets above — not counted twice.
+  const shownExtras = (extras || []).filter((x) => !isShopLine(x));
+  const extraCost = shownExtras.reduce((s, x) => s + n2(x.amount), 0);
   const total = ticketCost + extraCost;
   const openOnes = mine.filter((t) => t.status !== "closed");
   const work = (t) => t.lines.map((l) => l.desc).filter(Boolean).join("; ") || t.concern;
@@ -96,7 +98,8 @@ export default function CarRecon({ car, tickets, settings, onBack, onOpen }) {
   };
   const del = async (i) => {
     if (!window.confirm("Remove this expense?")) return;
-    await saveExtras(extras.filter((_, j) => j !== i));
+    const gone = shownExtras[i];
+    await saveExtras(extras.filter((x) => x !== gone));
   };
 
   return (
@@ -147,7 +150,7 @@ export default function CarRecon({ car, tickets, settings, onBack, onOpen }) {
                 <td className="n">{cents(carCost(t))}</td>
               </tr>
             ))}
-            {(extras || []).map((x, i) => (
+            {shownExtras.map((x, i) => (
               <tr key={"x" + i}>
                 <td />
                 <td>Other expense</td>
@@ -160,7 +163,7 @@ export default function CarRecon({ car, tickets, settings, onBack, onOpen }) {
                 </td>
               </tr>
             ))}
-            {mine.length === 0 && (extras || []).length === 0 && (
+            {mine.length === 0 && shownExtras.length === 0 && (
               <tr>
                 <td colSpan={4} className="scan-hint">
                   {extras === null ? "Loading…" : "Nothing on this car yet."}
@@ -257,7 +260,7 @@ export default function CarRecon({ car, tickets, settings, onBack, onOpen }) {
                     <td className="n">{cents(carCost(t))}</td>
                   </tr>
                 ))}
-                {(extras || []).map((x, i) => (
+                {shownExtras.map((x, i) => (
                   <tr key={"p" + i}>
                     <td />
                     <td>Other expense</td>
