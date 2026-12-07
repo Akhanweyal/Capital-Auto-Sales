@@ -4005,6 +4005,26 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
       .catch(() => {});
   }, []);
 
+  // Pull the shop-ticket cost for this car into the expenses again (e.g. a ticket was
+  // saved after this sale was started). Replaces the earlier "Shop work" line.
+  const refreshShopCost = async () => {
+    if (!s.car_id) return;
+    try {
+      const g = await fetchCarRecon(s.car_id);
+      setS((prev) => {
+        const rest = (prev.car_expenses || []).filter((x) => !(x.label || "").startsWith("Shop work (tickets"));
+        if (!g || !(g.cost > 0)) {
+          notify("No shop-ticket cost found for this car. Check the ticket is a Dealer-inventory ticket linked to this car, and that parts have an “our cost each”.");
+          return { ...prev, car_expenses: rest };
+        }
+        notify(`Shop work added: ${moneyCents(g.cost)} (tickets ${g.tickets.join(", ")}).`);
+        return { ...prev, car_expenses: [...rest, { label: `Shop work (tickets ${g.tickets.join(", ")})`, amount: g.cost }] };
+      });
+    } catch (e) {
+      notify("Couldn't read the shop tickets.");
+    }
+  };
+
   useEffect(() => {
     if (existing || startedFromCar.current) return;
     if (initial.car) {
@@ -4602,6 +4622,9 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
               </label>
               <p className="micro">Repair, cleaning, auction fees &amp; other expenses</p>
               <LineItems items={s.car_expenses || []} onChange={(v) => setS((prev) => ({ ...prev, car_expenses: v }))} addLabel="Add expense" />
+              <button type="button" className="mini" onClick={refreshShopCost}>
+                Add / refresh shop-ticket cost
+              </button>
               {!(num(s.car_cost) > 0) && (
                 <p className="scan-hint warn">No purchase cost is entered, so the whole sale shows as profit. Enter what you paid for the car.</p>
               )}

@@ -378,12 +378,19 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
     if (dealer && !t.carId && !t.vehicle.vin) return notify("Pick the inventory car (or enter its VIN) for dealer work.");
     if (!(t.num || "").trim()) return notify("Enter the ticket number.");
     if (!dealer && !t.customer.name.trim()) return notify("Add the customer's name.");
+    // A dealer ticket entered with just a VIN: link it to the inventory car with that VIN,
+    // so its cost follows the car into the sale's expenses.
+    let carId = t.carId;
+    if (dealer && !carId && t.vehicle.vin) {
+      const hit = cars.find((c) => (c.vin || "").toUpperCase() === t.vehicle.vin.trim().toUpperCase());
+      if (hit) carId = hit.id;
+    }
     const lines = t.lines
       .filter((l) => (l.desc || "").trim() || n2(l.unit))
       .map((l) => ({ kind: l.kind, desc: (l.desc || "").trim(), qty: n2(l.qty), unit: n2(l.unit), cost: n2(l.cost) }));
     setBusy(true);
     try {
-      const saved = await saveTicket({ ...t, num: t.num.trim(), lines, customer: { name: t.customer.name.trim(), phone: t.customer.phone.trim() }, vehicle: { ...t.vehicle, vin: (t.vehicle.vin || "").toUpperCase() } });
+      const saved = await saveTicket({ ...t, carId, num: t.num.trim(), lines, customer: { name: t.customer.name.trim(), phone: t.customer.phone.trim() }, vehicle: { ...t.vehicle, vin: (t.vehicle.vin || "").toUpperCase() } });
       notify(`Ticket ${saved.num} saved.`);
       onSaved(saved);
     } catch (e) {
