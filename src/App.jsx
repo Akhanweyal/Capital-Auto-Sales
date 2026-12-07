@@ -2983,7 +2983,7 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
         <LineItems items={expenses} onChange={setExpenses} addLabel="Add expense" />
         {recon && recon.cost > 0 && (
           <p className="scan-hint" style={{ marginTop: 10 }}>
-            Shop work on this car (tickets {recon.tickets.join(", ")}): <b>{moneyCents(recon.cost)}</b> real cost — kept on the Repair shops
+            Shop work on this car (tickets {recon.tickets.join(", ")}): <b>{moneyCents(recon.cost)}</b> total (labor + parts + outside work) — kept on the Repair shops
             tab and added to the expenses when you make its buyer's order. Don't re-enter it above.
           </p>
         )}

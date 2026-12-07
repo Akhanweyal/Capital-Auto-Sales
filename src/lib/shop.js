@@ -97,7 +97,16 @@ const shareOf = (settings, shopId) => {
   return n2(s ? s.ourShare : 100) / 100;
 };
 
-// What a dealer-inventory job really cost us: parts + sublet at our cost, plus
+// What a job cost THE VEHICLE: everything on the ticket — labor, parts, outside work
+// and fees (plus tax if any) — no matter which shop or who did the work. This is
+// what goes into the car's cost and lowers its profit when it sells.
+export function carCost(t) {
+  const r = ticketTotals(t);
+  return round2(r.sales + r.tax);
+}
+
+// What a dealer-inventory job really paid out of our pocket (used by the shop income
+// reports): parts + outside work at our cost, plus parts + sublet at our cost, plus
 // the part of labor that goes to the mechanic under that shop's arrangement.
 export function dealerCost(t, settings) {
   const r = ticketTotals(t);
@@ -162,7 +171,7 @@ export function reconByCar(tickets, settings) {
   tickets.forEach((t) => {
     if (t.source !== "dealer" || t.status === "void" || !t.carId) return;
     const g = out[t.carId] || (out[t.carId] = { cost: 0, billed: 0, tickets: [] });
-    g.cost = round2(g.cost + dealerCost(t, settings));
+    g.cost = round2(g.cost + carCost(t));
     g.billed = round2(g.billed + ticketTotals(t).sales);
     g.tickets.push(t.num);
   });
