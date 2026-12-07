@@ -170,10 +170,12 @@ export function reconByCar(tickets, settings) {
   const out = {};
   tickets.forEach((t) => {
     if (t.source !== "dealer" || t.status === "void" || !t.carId) return;
-    const g = out[t.carId] || (out[t.carId] = { cost: 0, billed: 0, tickets: [] });
+    const g = out[t.carId] || (out[t.carId] = { cost: 0, billed: 0, tickets: [], items: [] });
     g.cost = round2(g.cost + carCost(t));
     g.billed = round2(g.billed + ticketTotals(t).sales);
     g.tickets.push(t.num);
+    const work = (t.lines || []).map((l) => (l.desc || "").trim()).filter(Boolean).join(", ") || (t.concern || "").trim();
+    g.items.push({ num: t.num, amount: carCost(t), desc: work.slice(0, 60) });
   });
   return out;
 }

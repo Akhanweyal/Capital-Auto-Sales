@@ -3947,6 +3947,10 @@ function CarPicker({ cars, onPick }) {
   );
 }
 
+// One expense line per shop ticket, so each ticket and its price is visible on the sale.
+const isShopLine = (x) => { const l = (x && x.label) || ""; return l.startsWith("Shop work (tickets") || l.startsWith("Shop ticket "); };
+const shopLines = (g) => g.items.map((i) => ({ label: `Shop ticket ${i.num}${i.desc ? " — " + i.desc : ""}`, amount: i.amount }));
+
 function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
   const existing = initial.sale || null;
   const [s, setS] = useState(() =>
@@ -3997,9 +4001,8 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
       .then((g) => {
         if (!g || !(g.cost > 0)) return;
         setS((prev) => {
-          const label = `Shop work (tickets ${g.tickets.join(", ")})`;
-          if ((prev.car_expenses || []).some((x) => (x.label || "").startsWith("Shop work (tickets"))) return prev;
-          return { ...prev, car_expenses: [...(prev.car_expenses || []), { label, amount: g.cost }] };
+          if ((prev.car_expenses || []).some(isShopLine)) return prev;
+          return { ...prev, car_expenses: [...(prev.car_expenses || []), ...shopLines(g)] };
         });
       })
       .catch(() => {});
@@ -4012,13 +4015,13 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
     try {
       const g = await fetchCarRecon(s.car_id);
       setS((prev) => {
-        const rest = (prev.car_expenses || []).filter((x) => !(x.label || "").startsWith("Shop work (tickets"));
+        const rest = (prev.car_expenses || []).filter((x) => !isShopLine(x));
         if (!g || !(g.cost > 0)) {
           notify("No shop-ticket cost found for this car. Check the ticket is a Dealer-inventory ticket linked to this car, and that parts have an “our cost each”.");
           return { ...prev, car_expenses: rest };
         }
-        notify(`Shop work added: ${moneyCents(g.cost)} (tickets ${g.tickets.join(", ")}).`);
-        return { ...prev, car_expenses: [...rest, { label: `Shop work (tickets ${g.tickets.join(", ")})`, amount: g.cost }] };
+        notify(`${g.items.length} shop ticket${g.items.length === 1 ? "" : "s"} added — ${moneyCents(g.cost)} in all.`);
+        return { ...prev, car_expenses: [...rest, ...shopLines(g)] };
       });
     } catch (e) {
       notify("Couldn't read the shop tickets.");
