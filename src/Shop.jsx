@@ -292,7 +292,7 @@ function TicketsView({ tickets, settings, cars, mechanic, onOpen }) {
         </button>
         <button
           className="btn btn-navy"
-          onClick={() => setPrintDoc({ ticket: { ...blankTicket(settings, tickets, shopArg), lines: [] }, blank: true })}
+          onClick={() => setPrintDoc({ ticket: { ...blankTicket(settings, tickets, shopArg), lines: [], num: "" }, blank: true })}
         >
           Print blank ticket
         </button>
@@ -376,13 +376,14 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
 
   const save = async () => {
     if (dealer && !t.carId && !t.vehicle.vin) return notify("Pick the inventory car (or enter its VIN) for dealer work.");
+    if (!(t.num || "").trim()) return notify("Enter the ticket number.");
     if (!dealer && !t.customer.name.trim()) return notify("Add the customer's name.");
     const lines = t.lines
       .filter((l) => (l.desc || "").trim() || n2(l.unit))
       .map((l) => ({ kind: l.kind, desc: (l.desc || "").trim(), qty: n2(l.qty), unit: n2(l.unit), cost: n2(l.cost) }));
     setBusy(true);
     try {
-      const saved = await saveTicket({ ...t, lines, customer: { name: t.customer.name.trim(), phone: t.customer.phone.trim() }, vehicle: { ...t.vehicle, vin: (t.vehicle.vin || "").toUpperCase() } });
+      const saved = await saveTicket({ ...t, num: t.num.trim(), lines, customer: { name: t.customer.name.trim(), phone: t.customer.phone.trim() }, vehicle: { ...t.vehicle, vin: (t.vehicle.vin || "").toUpperCase() } });
       notify(`Ticket ${saved.num} saved.`);
       onSaved(saved);
     } catch (e) {
@@ -431,6 +432,10 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
         Work ticket {t.num} {t.id ? "" : "— new"}
       </p>
       <div className="fields">
+        <label>
+          <span>Ticket number</span>
+          <input value={t.num} onChange={(e) => set({ num: e.target.value })} />
+        </label>
         <label>
           <span>Shop</span>
           <select value={t.shop} onChange={(e) => set({ shop: e.target.value })}>
@@ -724,7 +729,7 @@ export function TicketPrint({ t, settings, blank, mechanic }) {
         </div>
         <div className="wo-num">
           <small>{dealer ? "RECON TICKET — DEALER CAR" : "REPAIR ORDER — CUSTOMER CAR"}</small>
-          <strong>{t.num}</strong>
+          <strong>{t.num || "No. ____________"}</strong>
           <span>Date in: {unfilled && !t.id ? "____ / ____ / ______" : dateShort(t.date)}</span>
         </div>
       </div>
