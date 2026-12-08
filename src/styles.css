@@ -634,3 +634,13 @@ html,body{max-width:100%;overflow-x:hidden}
 @media (prefers-reduced-motion:reduce){
   .card:hover,.btn:hover,.btn:active{transform:none!important}
 }
+
+/* price drops + draggable photos */
+.was-price{font-size:.6em;font-weight:600;color:var(--muted);margin-left:10px;text-decoration:line-through}
+.drop-note{font-family:var(--cond);font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#b3261e;margin-top:2px}
+.tag-drop{background:#b3261e;color:#fff}
+.shot.draggable{cursor:grab}
+.shot.dragging{opacity:.4}
+.shot.over{outline:3px solid var(--gold);outline-offset:-3px}
+.shot-main{position:absolute;top:0;left:0;background:rgba(8,25,46,.8);color:#fff;border:0;font-size:11px;padding:3px 6px;cursor:pointer}
+.shot-main:hover{background:var(--gold);color:var(--navy-900)}

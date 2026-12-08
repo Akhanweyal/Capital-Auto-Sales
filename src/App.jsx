@@ -544,6 +544,19 @@ function Home({ cars: allCars, ready, open }) {
   );
 }
 
+const isDrop = (car) => !car.sold && car.wasPrice > car.price && car.price > 0;
+function PriceLine({ car, big }) {
+  return (
+    <>
+      <p className={"price" + (big ? " big" : "")}>
+        {money(car.price)}
+        {isDrop(car) && <s className="was-price">{money(car.wasPrice)}</s>}
+      </p>
+      {isDrop(car) && <p className="drop-note">Price drop — save {money(car.wasPrice - car.price)}</p>}
+    </>
+  );
+}
+
 function CarCard({ car, onClick }) {
   return (
     <article className={"card" + (car.sold ? " is-sold" : "") + (car.featured ? " is-feat" : "")}>
@@ -560,11 +573,12 @@ function CarCard({ car, onClick }) {
           {car.cover ? <img src={car.cover} alt={title(car)} loading="lazy" /> : <CarGhost />}
                     {car.sold && <span className="tag tag-sold">Sold</span>}
           {!car.sold && car.pending && <span className="tag tag-pending">Sale pending</span>}
-          {!car.sold && !car.pending && car.featured && <span className="tag tag-feat">Featured</span>}
+          {!car.sold && !car.pending && isDrop(car) && <span className="tag tag-drop">Price drop</span>}
+          {!car.sold && !car.pending && !isDrop(car) && car.featured && <span className="tag tag-feat">Featured</span>}
         </div>
         <div className="card-body">
           <h3>{title(car)}</h3>
-          <p className="price">{money(car.price)}</p>
+          <PriceLine car={car} />
           <div className="plate">
             <span>
               <em>Miles</em>
@@ -665,7 +679,7 @@ function CarPage({ car, ready, go }) {
         <aside className="panel">
           <p className="micro gold">{car.sold ? "No longer available" : "Available now"}</p>
           <h1>{title(car)}</h1>
-          <p className="price big">{money(car.price)}</p>
+          <PriceLine car={car} big />
           <PriceNote />
           <Rule />
           <dl className="specs">
@@ -1544,6 +1558,7 @@ const BLANK = {
   trim: "",
   color: "",
   price: "",
+  wasPrice: "",
   mileage: "",
   condition: "Good",
   description: "",
@@ -2126,7 +2141,9 @@ function TestDrivePanel({ carId, vin, vehicle, notify }) {
 }
 
 function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
-  const [v, setV] = useState(car ? { ...BLANK, ...car } : BLANK);
+  const [v, setV] = useState(car ? { ...BLANK, ...car, wasPrice: car.wasPrice ? String(car.wasPrice) : "" } : BLANK);
+  const [dragFrom, setDragFrom] = useState(null);
+  const [dragOver, setDragOver] = useState(null);
   const [photos, setPhotos] = useState(car ? car.photos : []);
   const [cost, setCost] = useState("");
   const [expenses, setExpenses] = useState([]);
@@ -2565,6 +2582,14 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
     if (car && car.id) setCarPhotoOrder(car.id, next).catch(() => {});
   };
 
+  const dropOn = (to) => {
+    const from = dragFrom;
+    setDragFrom(null);
+    setDragOver(null);
+    if (from === null || from === to) return;
+    move(from, to);
+  };
+
   const save = async (publish) => {
     if (savingRef.current) return; // a second tap while the first is still saving
     if (!v.year || !v.make || !v.model) {
@@ -2583,10 +2608,19 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
     savingRef.current = true;
     setErr("");
     setBusy(true);
+    const newPrice = Number(String(v.price).replace(/[^0-9.]/g, ""));
+    let wasPrice = Number(String(v.wasPrice || "").replace(/[^0-9.]/g, "")) || 0;
+    const typedWas = String(v.wasPrice || "") !== (car && car.wasPrice ? String(car.wasPrice) : "");
+    if (car && !typedWas && car.price > 0 && newPrice < car.price) {
+      // The price was lowered here: remember the highest price it was shown at.
+      wasPrice = Math.max(car.price, car.wasPrice || 0);
+    }
+    if (wasPrice <= newPrice) wasPrice = 0;
     const payload = {
       ...v,
       year: Number(v.year),
-      price: Number(String(v.price).replace(/[^0-9.]/g, "")),
+      price: newPrice,
+      wasPrice,
       mileage: Number(String(v.mileage).replace(/[^0-9.]/g, "")),
       make: v.make.trim(),
       model: v.model.trim(),
@@ -2692,7 +2726,7 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
         <p className="drop-sub">
           {uploading > 0
             ? `Uploading ${uploading} more…`
-            : `First photo is the one customers see in the grid. Up to 15 — ${photos.length} added.` +
+            : `First photo is the one customers see in the grid — drag a photo to the front, or tap "Make main". Up to 15 — ${photos.length} added.` +
               (car ? " Photos save to this car as soon as they upload." : " Tip: save as a draft first, then add photos from your phone.")}
         </p>
       </div>
@@ -2700,9 +2734,31 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
       {photos.length > 0 && (
         <div className="shots">
           {photos.map((p, n) => (
-            <div key={p.path || n} className="shot">
-              <img src={p.url} alt="" />
-              {n === 0 && <span className="shot-tag">Main photo</span>}
+            <div
+              key={p.path || n}
+              className={"shot draggable" + (dragFrom === n ? " dragging" : "") + (dragOver === n && dragFrom !== n ? " over" : "")}
+              draggable
+              onDragStart={(e) => {
+                setDragFrom(n);
+                e.dataTransfer.effectAllowed = "move";
+                try { e.dataTransfer.setData("text/plain", String(n)); } catch (_) {}
+              }}
+              onDragOver={(e) => {
+                if (dragFrom === null) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setDragOver(n);
+              }}
+              onDrop={(e) => {
+                if (dragFrom === null) return;
+                e.preventDefault();
+                e.stopPropagation();
+                dropOn(n);
+              }}
+              onDragEnd={() => { setDragFrom(null); setDragOver(null); }}
+            >
+              <img src={p.url} alt="" draggable={false} />
+              {n === 0 ? <span className="shot-tag">Main photo</span> : <button type="button" className="shot-main" onClick={() => move(n, 0)}>★ Make main</button>}
               <div className="shot-acts">
                 <button onClick={() => move(n, n - 1)} aria-label="Move left">
                   ‹
@@ -2796,6 +2852,11 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
         <label>
           <span>Price</span>
           <input value={v.price} onChange={set("price")} inputMode="numeric" placeholder="14500" />
+        </label>
+        <label>
+          <span>Previous price (shows as a price drop)</span>
+          <input value={v.wasPrice || ""} onChange={set("wasPrice")} inputMode="numeric" placeholder="Leave blank if none" />
+          <em className="scan-hint">Lower the price above and save — the old price is remembered automatically. Clear this to remove the badge.</em>
         </label>
         <label>
           <span>Mileage</span>

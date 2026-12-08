@@ -17,6 +17,7 @@ const fromRow = (r) => ({
   trim: r.trim || "",
   color: r.color || "",
   price: Number(r.price) || 0,
+  wasPrice: Number(r.was_price) || 0,
   mileage: Number(r.mileage) || 0,
   condition: r.condition || "Good",
   description: r.description || "",
@@ -47,6 +48,7 @@ const toRow = (c) => ({
   trim: c.trim || "",
   color: (c.color || "").trim(),
   price: Number(c.price) || 0,
+  was_price: Number(c.wasPrice) || 0,
   mileage: Number(c.mileage) || 0,
   condition: c.condition,
   description: c.description || "",
@@ -91,18 +93,26 @@ export async function fetchAllCars() {
 // supabase/schema.sql). Until that has been run, a write that includes it
 // fails — so on that one error, save again without it rather than losing the
 // whole car, and report that the color wasn't kept.
-let colorColumnMissing = false;
-const dropColor = ({ color, ...rest }) => rest;
-const mentionsColor = (e) => !!e && /\bcolor\b/i.test(`${e.message || ""} ${e.details || ""}`);
+let missingCols = new Set();
+const OPTIONAL = { color: /color/i, was_price: /was_price/i };
+const stripMissing = (row) => {
+  const r = { ...row };
+  for (const c of missingCols) delete r[c];
+  return r;
+};
 
 async function writeCar(send, row) {
-  if (!colorColumnMissing) {
-    const first = await send(row);
-    if (!first.error || !("color" in row) || !mentionsColor(first.error)) return first;
-    colorColumnMissing = true;
+  let cur = stripMissing(row);
+  for (let i = 0; i < 3; i++) {
+    const res = await send(cur);
+    if (!res.error) return { ...res, colorNotSaved: missingCols.has("color") && !!row.color };
+    const msg = `${res.error.message || ""} ${res.error.details || ""}`;
+    const hit = Object.keys(OPTIONAL).find((c) => c in cur && OPTIONAL[c].test(msg));
+    if (!hit) return res;
+    missingCols.add(hit);
+    cur = stripMissing(cur);
   }
-  const second = await send(dropColor(row));
-  return { ...second, colorNotSaved: !!row.color };
+  return send(cur);
 }
 
 export async function insertCar(car) {
@@ -123,6 +133,7 @@ export async function updateCar(id, patch) {
     trim: "trim",
     color: "color",
     price: "price",
+    wasPrice: "was_price",
     mileage: "mileage",
     condition: "condition",
     description: "description",
