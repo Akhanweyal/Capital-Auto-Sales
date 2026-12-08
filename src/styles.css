@@ -644,3 +644,5 @@ html,body{max-width:100%;overflow-x:hidden}
 .shot.over{outline:3px solid var(--gold);outline-offset:-3px}
 .shot-main{position:absolute;top:0;left:0;background:rgba(8,25,46,.8);color:#fff;border:0;font-size:11px;padding:3px 6px;cursor:pointer}
 .shot-main:hover{background:var(--gold);color:var(--navy-900)}
+.tag-hike{background:var(--navy-700);color:#fff}
+.hike-note{color:var(--navy-700)}

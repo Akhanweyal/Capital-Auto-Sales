@@ -545,14 +545,17 @@ function Home({ cars: allCars, ready, open }) {
 }
 
 const isDrop = (car) => !car.sold && car.wasPrice > car.price && car.price > 0;
+const isHike = (car) => !car.sold && car.wasPrice > 0 && car.wasPrice < car.price;
+const priceChanged = (car) => isDrop(car) || isHike(car);
 function PriceLine({ car, big }) {
   return (
     <>
       <p className={"price" + (big ? " big" : "")}>
         {money(car.price)}
-        {isDrop(car) && <s className="was-price">{money(car.wasPrice)}</s>}
+        {priceChanged(car) && <s className="was-price">{money(car.wasPrice)}</s>}
       </p>
       {isDrop(car) && <p className="drop-note">Price drop — save {money(car.wasPrice - car.price)}</p>}
+      {isHike(car) && <p className="drop-note hike-note">Price increased by {money(car.price - car.wasPrice)}</p>}
     </>
   );
 }
@@ -574,7 +577,8 @@ function CarCard({ car, onClick }) {
                     {car.sold && <span className="tag tag-sold">Sold</span>}
           {!car.sold && car.pending && <span className="tag tag-pending">Sale pending</span>}
           {!car.sold && !car.pending && isDrop(car) && <span className="tag tag-drop">Price drop</span>}
-          {!car.sold && !car.pending && !isDrop(car) && car.featured && <span className="tag tag-feat">Featured</span>}
+          {!car.sold && !car.pending && isHike(car) && <span className="tag tag-hike">Price increased</span>}
+          {!car.sold && !car.pending && !priceChanged(car) && car.featured && <span className="tag tag-feat">Featured</span>}
         </div>
         <div className="card-body">
           <h3>{title(car)}</h3>
@@ -2611,11 +2615,12 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
     const newPrice = Number(String(v.price).replace(/[^0-9.]/g, ""));
     let wasPrice = Number(String(v.wasPrice || "").replace(/[^0-9.]/g, "")) || 0;
     const typedWas = String(v.wasPrice || "") !== (car && car.wasPrice ? String(car.wasPrice) : "");
-    if (car && !typedWas && car.price > 0 && newPrice < car.price) {
-      // The price was lowered here: remember the highest price it was shown at.
-      wasPrice = Math.max(car.price, car.wasPrice || 0);
+    if (car && !typedWas && car.price > 0 && newPrice !== car.price) {
+      // The price changed here: remember what it was. A second drop in a row
+      // keeps the highest earlier price; a raise remembers the last price.
+      wasPrice = newPrice < car.price ? Math.max(car.price, car.wasPrice > car.price ? car.wasPrice : 0) : car.price;
     }
-    if (wasPrice <= newPrice) wasPrice = 0;
+    if (wasPrice === newPrice) wasPrice = 0;
     const payload = {
       ...v,
       year: Number(v.year),
@@ -2854,9 +2859,9 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
           <input value={v.price} onChange={set("price")} inputMode="numeric" placeholder="14500" />
         </label>
         <label>
-          <span>Previous price (shows as a price drop)</span>
+          <span>Previous price (shows a price drop or increase)</span>
           <input value={v.wasPrice || ""} onChange={set("wasPrice")} inputMode="numeric" placeholder="Leave blank if none" />
-          <em className="scan-hint">Lower the price above and save — the old price is remembered automatically. Clear this to remove the badge.</em>
+          <em className="scan-hint">Change the price above and save — the old price is remembered automatically, and the site shows a drop or an increase. Clear this to remove the badge.</em>
         </label>
         <label>
           <span>Mileage</span>
