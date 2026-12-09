@@ -515,12 +515,8 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
               <span>Customer address</span>
               <input value={t.customer.address || ""} onChange={(e) => set({ customer: { ...t.customer, address: e.target.value } })} placeholder="Street, city, state, ZIP" />
             </label>
-            <label>
-              <span>Company name (if billed per contract)</span>
-              <input value={t.customer.company || ""} onChange={(e) => set({ customer: { ...t.customer, company: e.target.value } })} />
-            </label>
-            <label>
-              <span>Company EIN</span>
+            <label className="full">
+              <span>Customer company EIN (if billed per contract)</span>
               <input value={t.customer.ein || ""} onChange={(e) => set({ customer: { ...t.customer, ein: e.target.value } })} placeholder="XX-XXXXXXX" />
             </label>
           </>
@@ -759,7 +755,7 @@ export function TicketPrint({ t, settings, blank, mechanic }) {
           <p>{dealer ? "Capital Auto Sales — inventory" : line(t.customer.name, 220)}</p>
           {!dealer && <p>Phone: {line(t.customer.phone, 170)}</p>}
           {!dealer && <p>Address: {line(t.customer.address, 200)}</p>}
-          {!dealer && (blank || t.customer.company || t.customer.ein) && <p>Company: {line(t.customer.company, 110)} EIN: {line(t.customer.ein, 90)}</p>}
+          {!dealer && (blank || t.customer.ein) && <p>Company EIN: {line(t.customer.ein, 150)}</p>}
           <div className="wo-tick">
             <span>☐ Dealer car</span>
             <span>☐ Outside</span>
