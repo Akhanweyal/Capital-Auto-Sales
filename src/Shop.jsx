@@ -155,7 +155,7 @@ function blankTicket(settings, tickets, shop) {
     source: "outside",
     status: "open",
     carId: null,
-    customer: { name: "", phone: "" },
+    customer: { name: "", phone: "", address: "" },
     vehicle: { year: "", make: "", model: "", trim: "", color: "", vin: "", miles: "" },
     concern: "",
     services: [],
@@ -390,7 +390,7 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
       .map((l) => ({ kind: l.kind, desc: (l.desc || "").trim(), qty: n2(l.qty), unit: n2(l.unit), cost: n2(l.cost) }));
     setBusy(true);
     try {
-      const saved = await saveTicket({ ...t, carId, num: t.num.trim(), lines, customer: { name: t.customer.name.trim(), phone: t.customer.phone.trim() }, vehicle: { ...t.vehicle, vin: (t.vehicle.vin || "").toUpperCase() } });
+      const saved = await saveTicket({ ...t, carId, num: t.num.trim(), lines, customer: { name: t.customer.name.trim(), phone: t.customer.phone.trim(), address: (t.customer.address || "").trim() }, vehicle: { ...t.vehicle, vin: (t.vehicle.vin || "").toUpperCase() } });
       notify(`Ticket ${saved.num} saved.`);
       onSaved(saved);
     } catch (e) {
@@ -510,6 +510,10 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
             <label className="full">
               <span>Customer phone</span>
               <input type="tel" value={t.customer.phone} onChange={(e) => set({ customer: { ...t.customer, phone: e.target.value } })} />
+            </label>
+            <label className="full">
+              <span>Customer address</span>
+              <input value={t.customer.address || ""} onChange={(e) => set({ customer: { ...t.customer, address: e.target.value } })} placeholder="Street, city, state, ZIP" />
             </label>
           </>
         )}
@@ -746,6 +750,7 @@ export function TicketPrint({ t, settings, blank, mechanic }) {
           <small>{dealer ? "Billed to" : "Customer"}</small>
           <p>{dealer ? "Capital Auto Sales — inventory" : line(t.customer.name, 220)}</p>
           {!dealer && <p>Phone: {line(t.customer.phone, 170)}</p>}
+          {!dealer && <p>Address: {line(t.customer.address, 200)}</p>}
           <div className="wo-tick">
             <span>☐ Dealer car</span>
             <span>☐ Outside</span>
