@@ -731,7 +731,7 @@ export function TicketPrint({ t, settings, blank, mechanic }) {
   const dealer = t.source === "dealer";
   const r = ticketTotals(t);
   const rows = [...t.lines.filter((l) => (l.desc || "").trim() || n2(l.unit))];
-  const spare = Math.max(3, 6 - rows.length);
+  const spare = Math.max(2, 5 - rows.length);
   const unfilled = blank || !(t.concern || t.vehicle.make || t.customer.name);
   const line = (txt, w) => <span className="wo-fill" style={{ minWidth: w }}>{txt || " "}</span>;
   return (
@@ -793,7 +793,6 @@ export function TicketPrint({ t, settings, blank, mechanic }) {
       <div className="wo-box">
         <small>Mechanic — findings, work done, comments</small>
         <div className="wo-lines tall">
-          <i />
           <i />
           <i />
           <i />

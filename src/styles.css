@@ -646,3 +646,22 @@ html,body{max-width:100%;overflow-x:hidden}
 .shot-main:hover{background:var(--gold);color:var(--navy-900)}
 .tag-hike{background:var(--navy-700);color:#fff}
 .hike-note{color:var(--navy-700)}
+
+/* repair ticket: fit one letter page (extra customer fields made it spill to two) */
+.wo{font-size:10.5pt;line-height:1.15}
+.wo p{margin:2px 0}
+.wo-head{padding-bottom:4px;margin-bottom:6px}
+.wo-head h1{font-size:17pt}
+.wo-num strong{font-size:21pt}
+.wo-box{padding:3px 7px;margin-bottom:5px}
+.wo-grid{gap:6px}
+.wo-services{font-size:9.5pt;gap:2px 6px}
+.wo-lines i{height:20px}
+.wo-lines.tall i{height:21px}
+.wo-table{margin-bottom:5px}
+.wo-table th,.wo-table td{padding:2px 6px;font-size:10.5pt}
+.wo-table tr.blank td{height:21px}
+.wo-sign p{margin:8px 0 2px}
+.wo-tot td{padding:2px 7px}
+.wo-tot .g td{font-size:12pt}
+.wo-foot{font-size:8.5pt;margin-top:4px}
