@@ -3093,7 +3093,7 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
           Other expenses (repairs, detailing, transport…)
         </p>
         <LineItems items={expenses} onChange={setExpenses} addLabel="Add expense" />
-        <p className="micro" style={{ marginTop: 14 }}>Ownership &amp; profit split</p>
+        <p className="micro" style={{ marginTop: 14 }}>Investors &amp; profit split (private)</p>
         <DealFields deal={deal} onChange={setDeal} />
         {recon && recon.cost > 0 && (
           <p className="scan-hint" style={{ marginTop: 10 }}>
@@ -4755,7 +4755,7 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
       </div>
 
       <div className="cost-section">
-        <p className="micro gold">Ownership &amp; profit split (private, not printed)</p>
+        <p className="micro gold">Investors &amp; profit split (private, not printed)</p>
         <DealFields
           deal={(s.buyer && s.buyer.deal) || null}
           onChange={(d) => setS((prev) => ({ ...prev, buyer: { ...prev.buyer, deal: d || undefined } }))}

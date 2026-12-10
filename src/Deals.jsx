@@ -27,17 +27,17 @@ export function DealFields({ deal, onChange, sale }) {
     <div className="deal-box">
       <div className="fields">
         <label>
-          <span>Who owns this car?</span>
+          <span>Whose money is in this car? (internal only — on paper it is always the dealership's car)</span>
           <select value={d.type} onChange={(e) => set({ type: e.target.value })}>
             <option value="">Not set</option>
-            <option value="dealer">The dealership (profit shared equally with the dealer{people.some((p) => p.sharer) ? ": " + people.filter((p) => p.sharer).map((p) => p.name).join(", ") : ""})</option>
-            <option value="owner">A partner / friend owns it (dealer takes a % of the profit)</option>
+            <option value="dealer">Dealership's own money (profit shared equally with the dealer{people.some((p) => p.sharer) ? ": " + people.filter((p) => p.sharer).map((p) => p.name).join(", ") : ""})</option>
+            <option value="owner">An investor's money — friend / partner (dealer takes a % of the profit)</option>
           </select>
         </label>
         {d.type === "owner" && (
           <>
             <label>
-              <span>Owner's name</span>
+              <span>Investor's name</span>
               <input
                 list="deal-owners"
                 value={d.owner || ""}
@@ -46,7 +46,7 @@ export function DealFields({ deal, onChange, sale }) {
                   const known = people.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
                   set(known ? { owner: name, pct: known.pct } : { owner: name });
                 }}
-                placeholder="Owner name"
+                placeholder="Investor name"
               />
               <datalist id="deal-owners">
                 {people.map((p) => (
@@ -183,7 +183,7 @@ export function PartnersReport({ sales, onTogglePaid }) {
           <tr>
             <th>Date</th>
             <th>Car</th>
-            <th>Owner</th>
+            <th>Funded by</th>
             <th className="n">Profit</th>
             <th className="n">Dealer total</th>
             <th>Paid</th>
