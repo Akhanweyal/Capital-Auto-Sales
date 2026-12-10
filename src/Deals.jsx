@@ -101,10 +101,40 @@ export function DealFields({ deal, onChange, sale }) {
   );
 }
 
-// Everyone's totals from finalized sales that have a deal.
+const csvCell = (v) => {
+  const t = String(v == null ? "" : v);
+  return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+const esc = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function printHtml(title, body) {
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  document.body.appendChild(frame);
+  const d = frame.contentDocument;
+  d.open();
+  d.write(
+    `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>` +
+      `@page{margin:.5in}body{font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000}h1{font-size:18pt;margin:0 0 4px}` +
+      `table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #000;padding:4px 6px;text-align:left;font-size:10pt}` +
+      `.n{text-align:right}tfoot td{font-weight:700}p{margin:4px 0}.small{font-size:9pt;color:#333}</style></head><body>${body}</body></html>`
+  );
+  d.close();
+  setTimeout(() => {
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+    setTimeout(() => frame.remove(), 120000);
+  }, 300);
+}
+
+// Everyone's totals from finalized sales that have a deal, by year, with a printable
+// statement per person and a CSV of everything for the year-end books.
 export function PartnersReport({ sales, onTogglePaid }) {
   const peopleList = useDealPeople();
-  const rows = useMemo(
+  const [year, setYear] = useState(String(new Date().getFullYear()));
+
+  const all = useMemo(
     () =>
       sales
         .filter((s) => s.finalized)
@@ -112,46 +142,123 @@ export function PartnersReport({ sales, onTogglePaid }) {
         .filter((r) => r.x),
     [sales, peopleList]
   );
-  const missing = sales.filter((s) => s.finalized && !hasDeal(s.buyer && s.buyer.deal)).length;
+  const years = useMemo(() => {
+    const ys = new Set(all.map((r) => String(r.s.sale_date || "").slice(0, 4)).filter(Boolean));
+    ys.add(String(new Date().getFullYear()));
+    return [...ys].sort().reverse();
+  }, [all]);
+  const rows = useMemo(() => all.filter((r) => year === "all" || String(r.s.sale_date || "").slice(0, 4) === year), [all, year]);
+  const missing = sales.filter(
+    (s) => s.finalized && !hasDeal(s.buyer && s.buyer.deal) && (year === "all" || String(s.sale_date || "").slice(0, 4) === year)
+  ).length;
+
+  // One line per person per car.
+  const entries = useMemo(() => {
+    const out = [];
+    for (const { s, x } of rows) {
+      const v = s.vehicle || {};
+      const base = {
+        date: s.sale_date || "",
+        car: [v.year, v.make, v.model].filter(Boolean).join(" "),
+        vin: v.vin || "",
+        price: Number(s.vehicle_price) || 0,
+        cost: x.cost,
+        profit: x.profit,
+        paid: x.paid,
+        paidDate: (s.buyer.deal && s.buyer.deal.paidDate) || "",
+        saleId: s.id,
+      };
+      x.people.forEach((p) =>
+        out.push({ ...base, name: p.name, role: x.type === "dealer" ? "Profit share (dealership car)" : "Investor — profit + cost back", share: p.share, fee: 0, owed: p.payout })
+      );
+      out.push({ ...base, name: "Dealership", role: x.type === "dealer" ? "Dealer share + fee + cost back" : `Dealer ${x.pct}% + fee`, share: x.dealerShare, fee: x.fee, owed: x.dealerTotal });
+    }
+    return out;
+  }, [rows]);
 
   const people = useMemo(() => {
     const map = new Map();
-    const add = (name, k, v) => {
-      const p = map.get(name) || { name, cars: 0, share: 0, owed: 0, paid: 0 };
-      p.cars += k === "car" ? 1 : 0;
-      if (k === "pay") {
-        p.share += v.share;
-        p.owed += v.payout;
-        if (v.paid) p.paid += v.payout;
-      }
-      map.set(name, p);
-    };
-    for (const { x } of rows) {
-      x.people.forEach((p) => {
-        add(p.name, "car");
-        add(p.name, "pay", { share: p.share, payout: p.payout, paid: x.paid });
-      });
-      add("Dealership", "car");
-      add("Dealership", "pay", { share: x.dealerShare, payout: x.dealerTotal, paid: x.paid });
+    for (const e of entries) {
+      const p = map.get(e.name) || { name: e.name, cars: 0, share: 0, owed: 0, paid: 0 };
+      p.cars += 1;
+      p.share += e.share;
+      p.owed += e.owed;
+      if (e.paid) p.paid += e.owed;
+      map.set(e.name, p);
     }
     return [...map.values()].sort((a, b) => (a.name === "Dealership" ? -1 : b.name === "Dealership" ? 1 : a.name.localeCompare(b.name)));
-  }, [rows]);
+  }, [entries]);
 
-  if (!rows.length)
+  const label = year === "all" ? "All years" : year;
+  const exportCsv = () => {
+    const head = ["Year/Date", "Person", "Role", "Vehicle", "VIN", "Sale price", "Cost + expenses", "Profit", "Their profit share", "Processing fee", "Total owed", "Paid", "Date paid"];
+    const lines = [head, ...entries.map((e) => [e.date, e.name, e.role, e.car, e.vin, e.price, e.cost, e.profit, e.share, e.fee, e.owed, e.paid ? "Yes" : "No", e.paidDate])];
+    const blob = new Blob([lines.map((r) => r.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `partner-report-${year}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const printStatement = (name) => {
+    const list = entries.filter((e) => e.name === name);
+    const tot = list.reduce((t, e) => ({ share: t.share + e.share, fee: t.fee + e.fee, owed: t.owed + e.owed, paid: t.paid + (e.paid ? e.owed : 0) }), { share: 0, fee: 0, owed: 0, paid: 0 });
+    printHtml(
+      `${name} ${label}`,
+      `<h1>Capital Auto Sales — statement for ${esc(name)}</h1><p>${esc(label)} · prepared ${new Date().toLocaleDateString()}</p>` +
+        `<table><thead><tr><th>Date</th><th>Vehicle</th><th>VIN</th><th class="n">Sale price</th><th class="n">Cost + exp.</th><th class="n">Profit</th><th>Basis</th><th class="n">Share</th><th class="n">Owed</th><th>Paid</th></tr></thead><tbody>` +
+        list
+          .map(
+            (e) =>
+              `<tr><td>${esc(e.date)}</td><td>${esc(e.car)}</td><td>${esc(e.vin)}</td><td class="n">${m(e.price)}</td><td class="n">${m(e.cost)}</td><td class="n">${m(e.profit)}</td><td>${esc(e.role)}</td><td class="n">${m(e.share)}</td><td class="n">${m(e.owed)}</td><td>${e.paid ? "Paid " + esc(e.paidDate) : "Not yet"}</td></tr>`
+          )
+          .join("") +
+        `</tbody><tfoot><tr><td colspan="7">Total (${list.length} car${list.length === 1 ? "" : "s"})</td><td class="n">${m(tot.share)}</td><td class="n">${m(tot.owed)}</td><td>Paid ${m(tot.paid)}</td></tr></tfoot></table>` +
+        `<p class="small">Internal summary of profit shares and payouts from the dealership's sales records. It is not a tax form — give it to your tax preparer.</p>`
+    );
+  };
+
+  const yearPicker = (
+    <div className="fields" style={{ marginBottom: 12 }}>
+      <label>
+        <span>Year</span>
+        <select value={year} onChange={(e) => setYear(e.target.value)}>
+          {years.map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+          <option value="all">All years</option>
+        </select>
+      </label>
+    </div>
+  );
+
+  if (!all.length)
     return (
       <div className="empty">
-        <h3>No partner deals yet</h3>
-        <p>Set who owns a car (and the split) on the car form or on its buyer's order. Finalized sales then show up here.</p>
+        <h3>No investor / profit-split deals yet</h3>
+        <p>Set whose money is in a car (and the split) on the car form or on its buyer's order. Finalized sales then show up here automatically.</p>
       </div>
     );
 
   return (
     <div className="partners">
+      {yearPicker}
       <p className="scan-hint">
-        Totals from finalized sales. "Owed" is the profit share plus, for a partner's or friend's car, their cost back. The dealership's line
-        includes the processing fee{rows.some((r) => r.x.type === "dealer") ? " and the cost back on dealership cars" : ""}.
-        {missing > 0 && ` ${missing} finalized sale${missing === 1 ? " has" : "s have"} no deal set and ${missing === 1 ? "isn't" : "aren't"} counted.`}
+        Built automatically from finalized sales — nothing to re-type. "Owed" is the profit share plus, for an investor's car, their money back;
+        the dealership line includes the processing fee{rows.some((r) => r.x.type === "dealer") ? " and the cost back on dealership-funded cars" : ""}.
+        {missing > 0 && ` ${missing} finalized sale${missing === 1 ? " has" : "s have"} no split set and ${missing === 1 ? "isn't" : "aren't"} counted.`}
       </p>
+      <div className="row-acts" style={{ margin: "8px 0" }}>
+        <button type="button" className="mini" onClick={exportCsv}>
+          Download {label} report (CSV)
+        </button>
+      </div>
       <table className="rep-table">
         <thead>
           <tr>
@@ -161,6 +268,7 @@ export function PartnersReport({ sales, onTogglePaid }) {
             <th className="n">Owed</th>
             <th className="n">Paid</th>
             <th className="n">Still to pay</th>
+            <th />
           </tr>
         </thead>
         <tbody>
@@ -172,6 +280,11 @@ export function PartnersReport({ sales, onTogglePaid }) {
               <td className="n">{m(p.owed)}</td>
               <td className="n">{m(p.paid)}</td>
               <td className="n"><b>{m(p.owed - p.paid)}</b></td>
+              <td>
+                <button type="button" className="mini" onClick={() => printStatement(p.name)}>
+                  Print statement
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
