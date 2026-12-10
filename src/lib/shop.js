@@ -8,10 +8,9 @@ export const DEFAULT_SETTINGS = {
   laborRate: 100,
   taxRate: 6,
   shops: [
-    { id: "s1", name: "Shop 1", arrangement: "Rental — rented to a tenant mechanic", ourShare: 0 },
-    { id: "s2", name: "Shop 2", arrangement: "Shared mechanic — income split with the mechanic", ourShare: 50 },
-    { id: "s3", name: "Shop 3", arrangement: "Heavy duty (trucks) — dealership-run", ourShare: 100 },
-    { id: "s4", name: "Shop 4 · Body Shop", arrangement: "Body shop — dealership-run", ourShare: 100 },
+    { id: "s2", name: "Main Shop — Sayed", arrangement: "Main shop — mechanic Sayed (income split with him)", ourShare: 50 },
+    { id: "s1", name: "Amigos — Rental Shop", arrangement: "Rental — rented to Amigos", ourShare: 0 },
+    { id: "s3", name: "Trucks Shop", arrangement: "Works on our tow trucks — dealership-run", ourShare: 100 },
   ],
 };
 
@@ -153,7 +152,7 @@ export function periodReport(tickets, ledger, settings, from, to) {
     const row = rows[t.shop] || rows.gen;
     const r = ticketTotals(t);
     const mech = r.labor * (1 - shareOf(settings, t.shop));
-    if (t.source === "dealer") {
+    if (t.source !== "outside") {
       row.dCount++;
       row.dealerBilled += r.sales;
       row.dealerCost += r.partsCost + r.subletCost + mech;
@@ -318,12 +317,20 @@ export async function fetchSettings() {
   const d = data && data.data;
   if (d && Array.isArray(d.shops) && d.shops.length) {
     const OLD = { s1: ["Shop 1 · Rental", "Rented to tenant mechanic"], s2: ["Shop 2 · Shared Mechanic", "Shared with mechanic"], s3: ["Shop 3 · Heavy Duty", "Dealership-run"], s4: ["Shop 4 · Body Shop", "Dealership-run"] };
-    const shops = d.shops.map((sh) => {
-      const def = DEFAULT_SETTINGS.shops.find((x) => x.id === sh.id);
-      const old = OLD[sh.id];
-      if (!def || !old) return sh;
-      return { ...sh, name: sh.name === old[0] ? def.name : sh.name, arrangement: sh.arrangement === old[1] ? def.arrangement : sh.arrangement };
-    });
+    // Earlier built-in names (Shop 1 … Shop 4) become the real shops; the unused body shop goes away.
+    const PLACEHOLDER = /^Shop [1-4]( · (Rental|Shared Mechanic|Heavy Duty|Body Shop))?$/;
+    const order = DEFAULT_SETTINGS.shops.map((x) => x.id);
+    const shops = d.shops
+      .filter((sh) => !(sh.id === "s4" && PLACEHOLDER.test(sh.name || "")))
+      .map((sh) => {
+        const def = DEFAULT_SETTINGS.shops.find((x) => x.id === sh.id);
+        const old = OLD[sh.id];
+        if (!def) return sh;
+        if (PLACEHOLDER.test(sh.name || "")) return { ...sh, name: def.name, arrangement: def.arrangement };
+        if (!old) return sh;
+        return { ...sh, name: sh.name === old[0] ? def.name : sh.name, arrangement: sh.arrangement === old[1] ? def.arrangement : sh.arrangement };
+      })
+      .sort((a, b) => (order.indexOf(a.id) < 0 ? 99 : order.indexOf(a.id)) - (order.indexOf(b.id) < 0 ? 99 : order.indexOf(b.id)));
     return { laborRate: n2(d.laborRate) || DEFAULT_SETTINGS.laborRate, taxRate: d.taxRate == null ? DEFAULT_SETTINGS.taxRate : n2(d.taxRate), shops };
   }
   return DEFAULT_SETTINGS;

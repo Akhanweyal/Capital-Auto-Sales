@@ -229,7 +229,7 @@ function TicketsView({ tickets, settings, cars, mechanic, onOpen }) {
               <strong>{act.length}</strong>
               <em>{s.name}</em>
               <span className="scan-hint">
-                {act.filter((t) => t.source === "dealer").length} dealer · {act.filter((t) => t.source === "outside").length} outside
+                {act.filter((t) => t.source === "dealer").length} dealer · {act.filter((t) => t.source === "outside").length} outside · {act.filter((t) => t.source === "own").length} tow truck
               </span>
             </button>
           );
@@ -241,6 +241,7 @@ function TicketsView({ tickets, settings, cars, mechanic, onOpen }) {
           <option value="all">All work</option>
           <option value="dealer">Dealer inventory</option>
           <option value="outside">Outside customers</option>
+          <option value="own">Our tow trucks</option>
         </select>
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status" style={mechanic ? { display: "none" } : undefined}>
           <option value="active">Active (not closed)</option>
@@ -316,13 +317,13 @@ function TicketsView({ tickets, settings, cars, mechanic, onOpen }) {
                   </h3>
                   <p className="row-meta">
                     {dateShort(t.date)} · {shopName(settings, t.shop)} ·{" "}
-                    {t.source === "dealer" ? "Dealer inventory" : t.customer.name || "Outside customer"}
+                    {t.source === "dealer" ? "Dealer inventory" : t.source === "own" ? "Our tow truck" : t.customer.name || "Outside customer"}
                     {t.concern ? ` · ${t.concern.slice(0, 70)}` : ""}
                   </p>
                   <div className="chips">
                     <span className={"chip shop-" + t.status}>{STATUS_LABEL[t.status] || t.status}</span>
                     <span className={"chip" + (mechanic ? " shop-hide" : "")}>
-                      {t.source === "dealer"
+                      {t.source !== "outside"
                         ? `Total ${cents(r.total)}`
                         : r.balance > 0.004
                         ? `Owes ${cents(r.balance)}`
@@ -359,6 +360,7 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
   const [uploading, setUploading] = useState(false);
   const [printDoc, setPrintDoc] = usePrintDoc();
   const dealer = t.source === "dealer";
+  const own = t.source === "own";
   const totals = ticketTotals(t);
   const set = (patch) => setT((x) => ({ ...x, ...patch }));
   const setVeh = (k, v) => setT((x) => ({ ...x, vehicle: { ...x.vehicle, [k]: v } }));
@@ -379,7 +381,7 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
   const save = async () => {
     if (dealer && !t.carId && !t.vehicle.vin) return notify("Pick the inventory car (or enter its VIN) for dealer work.");
     if (!(t.num || "").trim()) return notify("Enter the ticket number.");
-    if (!dealer && !t.customer.name.trim()) return notify("Add the customer's name.");
+    if (!dealer && !own && !t.customer.name.trim()) return notify("Add the customer's name.");
     // A dealer ticket entered with just a VIN: link it to the inventory car with that VIN,
     // so its cost follows the car into the sale's expenses.
     let carId = t.carId;
@@ -480,18 +482,23 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
         <button className={dealer ? "on" : ""} onClick={() => set({ source: "dealer", taxRate: 0 })}>
           Dealer inventory
         </button>
-        <button className={!dealer ? "on" : ""} onClick={() => set({ source: "outside", carId: null, taxRate: t.taxRate || settings.taxRate })}>
+        <button className={t.source === "outside" ? "on" : ""} onClick={() => set({ source: "outside", carId: null, taxRate: t.taxRate || settings.taxRate })}>
           Outside customer
         </button>
+        <button className={own ? "on" : ""} onClick={() => set({ source: "own", carId: null, taxRate: 0 })}>
+          Our tow truck / equipment
+        </button>
         <span className="scan-hint">
-          {dealer
+          {own
+            ? "One of our own tow trucks or company vehicles — a cost to the business. It is not an inventory car and not customer income."
+            : dealer
             ? "Our own car. The cost of this work is tracked on that car's internal cost sheet (Inventory recon) — it never prints on the ticket."
             : "Billed to the customer — this is shop income. Sales tax applies to parts."}
         </span>
       </div>
 
       <div className="fields">
-        {dealer ? (
+        {own ? null : dealer ? (
           <label className="full">
             <span>Inventory car</span>
             <select value={t.carId || ""} onChange={(e) => pickCar(e.target.value)}>
@@ -764,7 +771,8 @@ function ServicePicker({ value, onChange }) {
 
 /* ---------- the printed ticket: big type, heavy lines, room to write ---------- */
 export function TicketPrint({ t, settings, blank, mechanic }) {
-  const dealer = t.source === "dealer";
+  const own = t.source === "own";
+  const dealer = t.source === "dealer" || own;
   const r = ticketTotals(t);
   const rows = [...t.lines.filter((l) => (l.desc || "").trim() || n2(l.unit))];
   const spare = Math.max(2, 5 - rows.length);
@@ -779,7 +787,7 @@ export function TicketPrint({ t, settings, blank, mechanic }) {
           <p className="wo-shop">{shopName(settings, t.shop)}</p>
         </div>
         <div className="wo-num">
-          <small>{dealer ? "RECON TICKET — DEALER CAR" : "REPAIR ORDER — CUSTOMER CAR"}</small>
+          <small>{own ? "WORK ORDER — COMPANY TRUCK" : dealer ? "RECON TICKET — DEALER CAR" : "REPAIR ORDER — CUSTOMER CAR"}</small>
           <strong>{t.num || "No. ____________"}</strong>
           <span>Date in: {unfilled && !t.id ? "____ / ____ / ______" : dateShort(t.date)}</span>
         </div>
@@ -788,13 +796,14 @@ export function TicketPrint({ t, settings, blank, mechanic }) {
       <div className="wo-grid">
         <div className="wo-box">
           <small>{dealer ? "Billed to" : "Customer"}</small>
-          <p>{dealer ? "Capital Auto Sales — inventory" : line(t.customer.name, 220)}</p>
+          <p>{own ? "Capital Auto Sales — tow trucks" : dealer ? "Capital Auto Sales — inventory" : line(t.customer.name, 220)}</p>
           {!dealer && <p>Phone: {line(t.customer.phone, 170)}</p>}
           {!dealer && <p>Address: {line(t.customer.address, 200)}</p>}
           {!dealer && (blank || t.customer.ein) && <p>Company EIN: {line(t.customer.ein, 150)}</p>}
           <div className="wo-tick">
             <span>☐ Dealer car</span>
             <span>☐ Outside</span>
+            <span>☐ Tow truck</span>
           </div>
         </div>
         <div className="wo-box">
