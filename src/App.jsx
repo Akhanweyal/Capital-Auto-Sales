@@ -38,6 +38,8 @@ import { buildVehicleRecords, recordsToCsv, RETENTION_YEARS, STATUS_TEXT } from 
 import { loadDocumentPages, printStoredDocument } from "./lib/recordsPrint.js";
 import { postText } from "./lib/social.js";
 import Shop from "./Shop.jsx";
+import { DealFields, PartnersReport } from "./Deals.jsx";
+import { blankDeal, hasDeal } from "./lib/deals.js";
 import { fetchCarRecon, linkTicketsToCar } from "./lib/shop.js";
 
 /* ============================================================
@@ -1197,6 +1199,9 @@ function Admin({ go, say }) {
           <button className={tab === "shop" ? "on" : ""} onClick={() => openTab("shop")}>
             Repair shops
           </button>
+          <button className={tab === "partners" ? "on" : ""} onClick={() => openTab("partners")}>
+            Partners
+          </button>
           {profile && profile.role === "admin" && (
             <button className={tab === "team" ? "on" : ""} onClick={() => openTab("team")}>
               Team
@@ -1311,6 +1316,21 @@ function Admin({ go, say }) {
         {!editing && !editingSale && tab === "files" && <VehicleFiles cars={cars} sales={sales} notify={notify} />}
 
         {!editing && !editingSale && tab === "shop" && <Shop cars={cars} notify={notify} isAdmin={!!profile && profile.role === "admin"} />}
+
+        {!editing && !editingSale && tab === "partners" && (
+          <PartnersReport
+            sales={sales}
+            onTogglePaid={async (sale, paid) => {
+              const deal = { ...sale.buyer.deal, paid, paidDate: paid ? sale.buyer.deal.paidDate || new Date().toISOString().slice(0, 10) : "" };
+              try {
+                const saved = await updateSale(sale.id, { buyer: { ...sale.buyer, deal } });
+                setSales((ss) => ss.map((x) => (x.id === sale.id ? saved : x)));
+              } catch (e) {
+                notify("That didn't save. Try again.");
+              }
+            }}
+          />
+        )}
 
         {!editing && !editingSale && tab === "team" && profile && profile.role === "admin" && (
           <TeamPanel notify={notify} myId={session.user.id} />
@@ -2146,6 +2166,7 @@ function TestDrivePanel({ carId, vin, vehicle, notify }) {
 
 function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
   const [v, setV] = useState(car ? { ...BLANK, ...car, wasPrice: car.wasPrice ? String(car.wasPrice) : "" } : BLANK);
+  const [deal, setDeal] = useState(null);
   const [dragFrom, setDragFrom] = useState(null);
   const [dragOver, setDragOver] = useState(null);
   const [photos, setPhotos] = useState(car ? car.photos : []);
@@ -2389,6 +2410,7 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
         if (c) {
           setCost(c.cost || "");
           setExpenses(c.expenses || []);
+          if (c.deal) setDeal({ ...blankDeal(), ...c.deal });
         }
       })
       .catch(() => {})
@@ -2656,10 +2678,10 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
       try {
         if (!adder) {
           await linkTicketsToCar(saved.id, payload.vin).catch(() => {});
-          await upsertCarCost(saved.id, { cost: Number(cost) || 0, expenses });
+          await upsertCarCost(saved.id, { cost: Number(cost) || 0, expenses, deal: hasDeal(deal) ? deal : null });
         }
       } catch (e) {
-        notify("Saved the car, but the cost/expenses didn't save. Edit the car again to retry.");
+        notify(/deal column/.test((e && e.message) || "") ? "Saved — but the ownership/split wasn't kept: run supabase/partner-deals.sql in the Supabase SQL Editor first." : "Saved the car, but the cost/expenses didn't save. Edit the car again to retry.");
       }
       if (!adder && pendingDocs.length) {
         const vehicleLabel = `${payload.year} ${payload.make} ${payload.model}`.trim();
@@ -3071,6 +3093,8 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
           Other expenses (repairs, detailing, transport…)
         </p>
         <LineItems items={expenses} onChange={setExpenses} addLabel="Add expense" />
+        <p className="micro" style={{ marginTop: 14 }}>Ownership &amp; profit split</p>
+        <DealFields deal={deal} onChange={setDeal} />
         {recon && recon.cost > 0 && (
           <p className="scan-hint" style={{ marginTop: 10 }}>
             The “Shop ticket” lines above come from the Repair shops tab (tickets {recon.tickets.join(", ")}) — each at its full labor + parts + outside-work total, <b>{moneyCents(recon.cost)}</b> in all. They update by themselves; don't type them again. Press Save to keep them on the car.
@@ -4079,7 +4103,7 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
     }));
     fetchCarCost(car.id)
       .then((c) => {
-        if (c) setS((prev) => ({ ...prev, car_cost: c.cost || 0, car_expenses: c.expenses || [] }));
+        if (c) setS((prev) => ({ ...prev, car_cost: c.cost || 0, car_expenses: c.expenses || [], buyer: c.deal && !(prev.buyer && prev.buyer.deal) ? { ...prev.buyer, deal: c.deal } : prev.buyer }));
       })
       .catch(() => {})
       // Shop work done on this car in our own repair bays: its real cost counts
@@ -4728,6 +4752,15 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
             </>
           )}
         </aside>
+      </div>
+
+      <div className="cost-section">
+        <p className="micro gold">Ownership &amp; profit split (private, not printed)</p>
+        <DealFields
+          deal={(s.buyer && s.buyer.deal) || null}
+          onChange={(d) => setS((prev) => ({ ...prev, buyer: { ...prev.buyer, deal: d || undefined } }))}
+          sale={s}
+        />
       </div>
 
       <div className="cost-section">

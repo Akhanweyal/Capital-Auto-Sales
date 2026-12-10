@@ -665,3 +665,12 @@ html,body{max-width:100%;overflow-x:hidden}
 .wo-tot td{padding:2px 7px}
 .wo-tot .g td{font-size:12pt}
 .wo-foot{font-size:8.5pt;margin-top:4px}
+
+/* partner deals + partners report */
+.deal-box{margin-top:8px}
+.deal-split{margin-top:12px;padding:10px 12px;border:1px solid var(--line);background:rgba(0,0,0,.03);font-size:14px}
+.deal-split p{margin:3px 0}
+.rep-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+.rep-table th,.rep-table td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left}
+.rep-table .n{text-align:right;white-space:nowrap}
+.partners{overflow-x:auto}

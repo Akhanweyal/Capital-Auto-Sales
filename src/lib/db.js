@@ -272,10 +272,16 @@ export async function fetchCarCost(carId) {
   return data;
 }
 
-export async function upsertCarCost(carId, { cost, expenses }) {
-  const { error } = await supabase
-    .from("car_costs")
-    .upsert({ car_id: carId, cost: Number(cost) || 0, expenses: expenses || [], updated_at: new Date().toISOString() });
+export async function upsertCarCost(carId, { cost, expenses, deal }) {
+  const row = { car_id: carId, cost: Number(cost) || 0, expenses: expenses || [], updated_at: new Date().toISOString() };
+  if (deal !== undefined) row.deal = deal;
+  let { error } = await supabase.from("car_costs").upsert(row);
+  // The deal column comes from supabase/partner-deals.sql; until that has been run, save the rest.
+  if (error && "deal" in row && /\bdeal\b/i.test(error.message || "")) {
+    delete row.deal;
+    ({ error } = await supabase.from("car_costs").upsert(row));
+    if (!error) throw new Error("deal column missing");
+  }
   if (error) throw error;
 }
 
