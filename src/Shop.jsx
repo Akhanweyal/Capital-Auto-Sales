@@ -10,6 +10,8 @@ import {
   EXP_CATS,
   INC_CATS,
   SERVICE_TYPES,
+  SERVICE_MENU,
+  summarizeServices,
   MONTH_NAMES,
   n2,
   ticketTotals,
@@ -544,14 +546,8 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
       </div>
 
       <div className="cost-section">
-        <p className="micro gold">Type of service (these print as tick boxes)</p>
-        <div className="shop-services">
-          {SERVICE_TYPES.map((s) => (
-            <label key={s}>
-              <input type="checkbox" checked={t.services.includes(s)} onChange={() => toggleService(s)} /> {s}
-            </label>
-          ))}
-        </div>
+        <p className="micro gold">Services — pick from the menu (printed as a short list)</p>
+        <ServicePicker value={t.services} onChange={(services) => set({ services })} />
         <div className="fields">
           <label className="full">
             <span>Concern / work requested</span>
@@ -726,6 +722,46 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
   );
 }
 
+/* ---------- service menu: pick a system, then the work / part ---------- */
+function ServicePicker({ value, onChange }) {
+  const [q, setQ] = React.useState("");
+  const needle = q.trim().toLowerCase();
+  const groups = Object.entries(SERVICE_MENU)
+    .map(([g, items]) => [g, items.filter((i) => !needle || (g + " " + i).toLowerCase().includes(needle))])
+    .filter(([g, items]) => items.length || (!needle || g.toLowerCase().includes(needle)));
+  const add = (v) => {
+    if (v && !value.includes(v)) onChange([...value, v]);
+  };
+  return (
+    <div className="svc-pick">
+      <div className="svc-row">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the menu — e.g. rotor, battery, A/C" />
+        <select value="" onChange={(e) => { add(e.target.value); e.target.value = ""; }} aria-label="Add a service">
+          <option value="">+ Add a service…</option>
+          {groups.map(([g, items]) => (
+            <optgroup key={g} label={g}>
+              <option value={g}>{g} — general</option>
+              {items.map((i) => (
+                <option key={i} value={g + ": " + i}>{i}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      {value.length > 0 && (
+        <div className="svc-chips">
+          {value.map((s) => (
+            <span key={s} className="svc-chip">
+              {s}
+              <button type="button" onClick={() => onChange(value.filter((x) => x !== s))} aria-label={"Remove " + s}>✕</button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ---------- the printed ticket: big type, heavy lines, room to write ---------- */
 export function TicketPrint({ t, settings, blank, mechanic }) {
   const dealer = t.source === "dealer";
@@ -772,18 +808,8 @@ export function TicketPrint({ t, settings, blank, mechanic }) {
       </div>
 
       <div className="wo-box">
-        <small>Type of service — tick all that apply</small>
-        <div className="wo-services">
-          {SERVICE_TYPES.map((s) => (
-            <span key={s}>
-              {t.services.includes(s) ? "☒" : "☐"} {s}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <div className="wo-box">
-        <small>Concern / work requested</small>
+        <small>Services requested / concern</small>
+        {t.services.length > 0 && <p className="wo-text"><b>{summarizeServices(t.services)}</b></p>}
         <p className="wo-text">{t.concern}</p>
         <div className="wo-lines">
           <i />

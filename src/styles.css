@@ -674,3 +674,11 @@ html,body{max-width:100%;overflow-x:hidden}
 .rep-table th,.rep-table td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left}
 .rep-table .n{text-align:right;white-space:nowrap}
 .partners{overflow-x:auto}
+
+/* service menu on the repair ticket form */
+.svc-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:8px}
+.svc-row input,.svc-row select{width:100%}
+.svc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.svc-chip{display:inline-flex;align-items:center;gap:6px;background:var(--navy-700);color:#fff;padding:4px 6px 4px 10px;font-size:13px;border-radius:2px}
+.svc-chip button{background:none;border:0;color:#fff;cursor:pointer;font-size:13px}
+@media(max-width:560px){.svc-row{grid-template-columns:1fr}}

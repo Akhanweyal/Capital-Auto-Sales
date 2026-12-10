@@ -64,6 +64,36 @@ export const SERVICE_TYPES = [
   "Other",
 ];
 
+// The service menu: systems of the car and the work / parts under each. A ticket stores each
+// pick as "System: Item" (or just "System" for a general job), and prints them as a short list.
+export const SERVICE_MENU = {
+  "Oil & fluids": ["Oil & filter change", "Air filter", "Cabin air filter", "Fuel filter", "Coolant flush", "Brake fluid flush", "Power steering flush", "Transmission fluid service", "Differential / transfer case fluid", "Fluid top-off / leak check"],
+  Engine: ["Check-engine light diagnostic", "Spark plugs", "Ignition coils", "Timing belt / chain", "Serpentine belt / tensioner", "Valve cover gasket", "Head gasket", "Oil leak repair", "Engine mounts", "Fuel pump", "Fuel injectors", "Throttle body", "Sensors (MAF / MAP / crank / cam)", "Engine replace / rebuild"],
+  "Transmission & drivetrain": ["Transmission diagnostic", "Transmission replace / rebuild", "Clutch / flywheel", "CV axle / boot", "Driveshaft / U-joint", "Differential", "Transfer case", "Axle seal", "Shifter / linkage"],
+  Brakes: ["Brake inspection", "Front pads", "Rear pads", "Front rotors", "Rear rotors", "Calipers", "Brake lines / hoses", "Master cylinder", "ABS sensor / module", "Parking brake"],
+  "Suspension & steering": ["Struts / shocks", "Coil springs", "Control arms", "Ball joints", "Tie rod ends", "Sway bar links / bushings", "Wheel bearings", "Power steering pump", "Steering rack", "Alignment"],
+  "Tires & wheels": ["Tires — mount & balance", "Tire rotation", "Flat repair", "TPMS sensors", "Wheel / rim repair", "Lug nuts / studs"],
+  "Cooling system": ["Overheating diagnostic", "Radiator", "Water pump", "Thermostat", "Hoses", "Cooling fan", "Coolant leak"],
+  "A/C & heating": ["A/C recharge", "A/C compressor", "Condenser", "Evaporator", "Blower motor", "Heater core", "Blend door actuator"],
+  Electrical: ["Battery", "Alternator", "Starter", "Wiring repair", "Fuses / relays", "Headlights / tail lights", "Switches", "Power windows / locks", "Instrument cluster", "Airbag / SRS light", "Key / fob"],
+  "Exhaust & emissions": ["Muffler", "Exhaust pipe / flex pipe", "Catalytic converter", "O2 sensor", "EGR", "EVAP", "Emissions test"],
+  "Body & glass": ["Bumper", "Fender / body panel", "Paint", "Dent repair", "Windshield", "Side / rear glass", "Mirrors", "Door handle / latch", "Hood / trunk", "Wipers", "Headlight restoration"],
+  Interior: ["Seats", "Carpet / upholstery", "Dash / trim", "Seat belts", "Radio / infotainment"],
+  "Inspection & prep": ["State inspection", "Pre-sale inspection", "Diagnostic", "Detail / clean-up", "Smoke / odor removal", "Other"],
+};
+// ["Brakes: Front pads", "Brakes: Rotors", "Diagnostic"] -> "Brakes — Front pads, Rotors · Diagnostic"
+export const summarizeServices = (list) => {
+  const groups = new Map();
+  for (const s of list || []) {
+    const i = s.indexOf(": ");
+    const g = i < 0 ? s : s.slice(0, i);
+    const item = i < 0 ? "" : s.slice(i + 2);
+    if (!groups.has(g)) groups.set(g, []);
+    if (item) groups.get(g).push(item);
+  }
+  return [...groups].map(([g, items]) => (items.length ? g + " — " + items.join(", ") : g)).join(" · ");
+};
+
 export const n2 = (v) => {
   const x = parseFloat(v);
   return Number.isFinite(x) ? x : 0;
