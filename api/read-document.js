@@ -14,13 +14,16 @@ import { requireUser } from "./_lib/auctionShared.js";
 const SYSTEM_PROMPT =
   "You read photos of used-car paperwork: auction invoices, condition reports, titles, and Virginia " +
   "state safety inspection receipts. Reply with ONLY a JSON object, no other text, with exactly these " +
-  'keys: "vin", "year", "make", "model", "trim", "color", "mileage", "inspection", "inspectionDate". ' +
+  'keys: "vin", "year", "make", "model", "trim", "color", "mileage", "inspection", "inspectionDate", "price", "fee", "transport". ' +
   "Use null for anything not clearly printed on the document — never guess or fill in from memory. " +
   "vin: copy the 17-character VIN exactly as printed; a VIN never contains the letters I, O or Q. " +
   'year: 4 digits, as a number. mileage: the odometer reading as a number with no commas. ' +
   'color: a plain color name such as "White" (expand abbreviations like WHT). ' +
   'inspection: "passed" if this is a safety inspection receipt that shows approval, "failed" if it shows ' +
-  "rejection or failure, otherwise null. inspectionDate: the date the inspection was done, as YYYY-MM-DD.";
+  "rejection or failure, otherwise null. inspectionDate: the date the inspection was done, as YYYY-MM-DD. " +
+  "On a bill of sale or auction invoice: price is the price paid for the vehicle itself, before any fees or tax; " +
+  "fee is the total of the dealer, buyer, auction, processing and documentation fees (not tax, title, registration " +
+  "or transport); transport is any transport, towing or delivery charge. All three are numbers with no $ or commas.";
 
 const MAX_IMAGES = 3;
 const MAX_TOTAL_BYTES = 4_000_000; // Vercel rejects request bodies over ~4.5 MB
@@ -84,6 +87,11 @@ async function tryGemini(images) {
   });
   return parseJson(response.text);
 }
+
+const dollars = (v, max) => {
+  const n = Number(String(v ?? "").replace(/[^\d.]/g, ""));
+  return n > 0 && n <= max ? String(Math.round(n * 100) / 100) : "";
+};
 
 const clean = (v, max) => (v == null ? "" : String(v).replace(/\s+/g, " ").trim().slice(0, max));
 
@@ -151,6 +159,9 @@ export default async function handler(req, res) {
     color: clean(result.color, 30),
     mileage: mileage >= 50 && mileage <= 500000 ? String(Math.round(mileage)) : "",
     inspection: result.inspection === "passed" || result.inspection === "failed" ? result.inspection : "",
+    price: dollars(result.price, 500000),
+    fee: dollars(result.fee, 20000),
+    transport: dollars(result.transport, 20000),
     inspectionDate: /^\d{4}-\d{2}-\d{2}$/.test(clean(result.inspectionDate, 10)) ? clean(result.inspectionDate, 10) : "",
   });
 }

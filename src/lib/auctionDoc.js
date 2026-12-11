@@ -221,6 +221,33 @@ function mileageIn(text) {
   return n >= 50 && n <= 500000 ? String(n) : "";
 }
 
+// Money printed next to a label: "Sale Price: $5,400.00", "Buy Fee 325".
+const AMOUNT = "[^\\d$\\n]{0,20}?\\$?\\s*(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{2})?|\\d+(?:\\.\\d{2})?)(?![\\d\\/\\-%])";
+const PRICE_LABEL = "\\b(?:(?:sale|sales|selling|purchase|vehicle)\\s+(?:price|amount)|(?:winning|final|hammer)\\s+(?:bid|price))\\b";
+const FEE_LABEL = "\\b(?:buy(?:er)?(?:'?s)?|auction|dealer|processing|documentation|doc|gate|internet|online|admin(?:istrative)?)\\s+(?:fee|premium)s?\\b";
+const TRANSPORT_LABEL = "\\b(?:transport(?:ation)?|towing|delivery|shipping)\\s+(?:fee|charge|cost)s?\\b";
+
+function labelledAmounts(text, label, min, max) {
+  const found = new Map(); // one amount per label, so a repeated line isn't counted twice
+  for (const m of text.matchAll(new RegExp("(" + label + ")" + AMOUNT, "gi"))) {
+    const n = Number(m[2].replace(/,/g, ""));
+    const key = m[1].toLowerCase().replace(/\s+/g, " ");
+    if (n >= min && n <= max && !found.has(key)) found.set(key, n);
+  }
+  return [...found.values()];
+}
+
+// What was paid for the car, the fees on top of it, and any transport charge.
+export function moneyIn(text) {
+  const sum = (list) => (list.length ? String(Math.round(list.reduce((a, b) => a + b, 0) * 100) / 100) : "");
+  const price = labelledAmounts(text, PRICE_LABEL, 100, 500000)[0];
+  return {
+    price: price ? String(price) : "",
+    fee: sum(labelledAmounts(text, FEE_LABEL, 1, 5000)),
+    transport: sum(labelledAmounts(text, TRANSPORT_LABEL, 1, 5000)),
+  };
+}
+
 const pad = (n) => String(n).padStart(2, "0");
 
 // The most recent date on the page that isn't in the future or over a year
@@ -300,6 +327,9 @@ function summarize(texts) {
     rejected: /reject|fail/i.test(all),
     date: mostCommon(texts.map(recentDate)),
     mileage: mostCommon(texts.map(mileageIn)),
+    price: mostCommon(texts.map((t) => moneyIn(t).price)),
+    fee: mostCommon(texts.map((t) => moneyIn(t).fee)),
+    transport: mostCommon(texts.map((t) => moneyIn(t).transport)),
     fields: labelledFields(all),
   };
 }
@@ -369,6 +399,9 @@ export async function interpretAIReading(data) {
     rejected: data.inspection === "failed",
     date: data.inspectionDate || "",
     mileage: data.mileage || "",
+    price: data.price || "",
+    fee: data.fee || "",
+    transport: data.transport || "",
     fields: { year: data.year, make: data.make, model: data.model, trim: data.trim, color: data.color },
   };
   const vin = String(data.vin || "").toUpperCase();

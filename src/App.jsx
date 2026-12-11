@@ -2164,6 +2164,12 @@ function TestDrivePanel({ carId, vin, vehicle, notify }) {
   );
 }
 
+// Expense lines that always get their own box on the car form.
+const FEE_LINE = "Dealer / auction fee";
+const TRANSPORT_LINE = "Transport";
+const FIXES_LINE = "Repairs / fixes";
+const FIXED_LINES = [FEE_LINE, TRANSPORT_LINE, FIXES_LINE];
+
 function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
   const [v, setV] = useState(car ? { ...BLANK, ...car, wasPrice: car.wasPrice ? String(car.wasPrice) : "" } : BLANK);
   const [deal, setDeal] = useState(null);
@@ -2299,6 +2305,28 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
       return next;
     });
 
+    // The money side, from a purchase document only: a repair receipt's total
+    // is not what was paid for the car.
+    if (!adder && !inspection && (!category || category === "intake")) {
+      if (info.price && !String(cost).trim()) {
+        setCost((prev) => (String(prev).trim() ? prev : info.price));
+        add(true, `Purchase price ${moneyCents(Number(info.price))}`);
+      } else if (info.price) {
+        add(true, `Purchase price on the document: ${moneyCents(Number(info.price))} — kept what you already entered`);
+      } else if (!String(cost).trim()) {
+        add(false, "Purchase price not found — type it in under Cost & expenses");
+      }
+      for (const [label, amount] of [[FEE_LINE, info.fee], [TRANSPORT_LINE, info.transport]]) {
+        if (!amount) continue;
+        if (expenses.some((x) => x.label === label)) {
+          add(true, `${label} on the document: ${moneyCents(Number(amount))} — kept what you already entered`);
+        } else {
+          setExpenses((prev) => (prev.some((x) => x.label === label) ? prev : [...prev, { label, amount }]));
+          add(true, `${label} ${moneyCents(Number(amount))}`);
+        }
+      }
+    }
+
     const after = (k) => cur(k) || patch[k];
     const missing = [
       !after("vin") && "VIN",
@@ -2323,7 +2351,7 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
     try {
       info = await readVehicleDocument(file, { onProgress: setDocProgress });
       const lines = applyReading(info, category);
-      const canAI = lines.some((l) => !l.ok && /Still missing: .*(VIN|year|make|model)/.test(l.text));
+      const canAI = lines.some((l) => !l.ok && /Still missing: .*(VIN|year|make|model)|Purchase price not found/.test(l.text));
       setDocReport({ lines, file, category, canAI });
       // Showing what was actually read is what lets us tell bad OCR apart
       // from a photo that's missing or cropping the VIN.
@@ -2439,6 +2467,21 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
 
   const set = (k) => (e) =>
     setV({ ...v, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+
+  const fixedAmount = (label) => {
+    const line = expenses.find((x) => x.label === label);
+    return line ? line.amount : "";
+  };
+  const setFixedAmount = (label) => (e) => {
+    const amount = e.target.value;
+    setExpenses((prev) => {
+      if (!amount) return prev.filter((x) => x.label !== label);
+      return prev.some((x) => x.label === label)
+        ? prev.map((x) => (x.label === label ? { ...x, amount } : x))
+        : [...prev, { label, amount }];
+    });
+  };
+  const totalIn = (Number(cost) || 0) + expenses.reduce((n, x) => n + (Number(x.amount) || 0), 0);
 
   // A car that is already saved keeps its photos the moment they upload — so
   // photos added from a phone land on the draft started on the computer, and
@@ -2941,8 +2984,9 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
           <p className="scan-hint">
             Upload a photo or PDF of the auction invoice, condition report, title or inspection
             receipt. It is read on this device, and the VIN, year, make, model, mileage and
-            inspection date found in it fill in below. The file is kept in this car's documents.
-            Price and condition still need you.
+            inspection date found in it fill in below. From a bill of sale or auction invoice, the
+            purchase price and dealer fee go into Cost &amp; expenses. The file is kept in this
+            car's documents. Check every number; the asking price and condition still need you.
           </p>
         </label>
 
@@ -3088,11 +3132,22 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
             <span>What you paid for this car</span>
             <input value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" placeholder="0.00" />
           </label>
+          {FIXED_LINES.map((label) => (
+            <label key={label}>
+              <span>{label}</span>
+              <input value={fixedAmount(label)} onChange={setFixedAmount(label)} inputMode="decimal" placeholder="0.00" />
+            </label>
+          ))}
         </div>
         <p className="micro" style={{ marginTop: 14 }}>
-          Other expenses (repairs, detailing, transport…)
+          Other expenses (detailing, parts, shop tickets…)
         </p>
-        <LineItems items={expenses} onChange={setExpenses} addLabel="Add expense" />
+        <LineItems
+          items={expenses.filter((x) => !FIXED_LINES.includes(x.label))}
+          onChange={(rest) => setExpenses((prev) => [...prev.filter((x) => FIXED_LINES.includes(x.label)), ...rest])}
+          addLabel="Add expense"
+        />
+        <p className="micro" style={{ marginTop: 10 }}>Total cost into this car: <b>{moneyCents(totalIn)}</b></p>
         <p className="micro" style={{ marginTop: 14 }}>Investors &amp; profit split (private)</p>
         <DealFields deal={deal} onChange={setDeal} />
         {recon && recon.cost > 0 && (
