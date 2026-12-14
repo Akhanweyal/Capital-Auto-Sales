@@ -24,6 +24,8 @@ const fromRow = (r) => ({
   vin: r.vin || "",
   published: !!r.published,
   sold: !!r.sold,
+  // When it was marked sold (sold-at.sql); before that SQL is run, the last edit stands in for it.
+  soldAt: r.sold ? (r.sold_at ? new Date(r.sold_at).getTime() : r.updated_at ? new Date(r.updated_at).getTime() : null) : null,
   pending: !!r.pending,
   featured: !!r.featured,
   cover: r.cover_url || "",

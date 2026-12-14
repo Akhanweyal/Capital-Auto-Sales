@@ -385,11 +385,16 @@ function SiteFooter({ go }) {
 }
 
 /* ---------- home ---------- */
+const SOLD_DAYS = 3;
 const EMPTY_FILTERS = { q: "", make: "", year: "", min: "", max: "", sort: "new" };
 
 function Home({ cars: allCars, ready, open }) {
-  // Sold cars come off the public list (their own link still opens, marked "No longer available").
-  const cars = useMemo(() => allCars.filter((c) => !c.sold), [allCars]);
+  // A sold car stays on the public list, tagged SOLD, for SOLD_DAYS days, then comes off
+  // (its own link still opens, marked "No longer available").
+  const cars = useMemo(() => {
+    const now = Date.now();
+    return allCars.filter((c) => !c.sold || (c.soldAt && now - c.soldAt < SOLD_DAYS * 86400000));
+  }, [allCars]);
   const [f, setF] = useState(EMPTY_FILTERS);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
@@ -482,7 +487,7 @@ function Home({ cars: allCars, ready, open }) {
       <section className="wrap inv">
         <div className="inv-head">
           <h2>
-            {list.length} {list.length === 1 ? "car" : "cars"} available
+            {list.filter((c) => !c.sold).length} {list.filter((c) => !c.sold).length === 1 ? "car" : "cars"} available
           </h2>
           {dirty && (
             <button className="linkish" onClick={() => setF(EMPTY_FILTERS)}>
