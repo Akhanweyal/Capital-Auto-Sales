@@ -3148,13 +3148,19 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
           addLabel="Add expense"
         />
         <p className="micro" style={{ marginTop: 10 }}>Total cost into this car: <b>{moneyCents(totalIn)}</b></p>
-        <p className="micro" style={{ marginTop: 14 }}>Investors &amp; profit split (private)</p>
-        <DealFields deal={deal} onChange={setDeal} />
         {recon && recon.cost > 0 && (
           <p className="scan-hint" style={{ marginTop: 10 }}>
             The “Shop ticket” lines above come from the Repair shops tab (tickets {recon.tickets.join(", ")}) — each at its full labor + parts + outside-work total, <b>{moneyCents(recon.cost)}</b> in all. They update by themselves; don't type them again. Press Save to keep them on the car.
           </p>
         )}
+      </div>
+
+      <div className="cost-section" style={adder ? { display: "none" } : undefined}>
+        <p className="micro gold">Ownership &amp; profit split — private, never shown on the website or printed</p>
+        <p className="scan-hint">
+          Set this once when you add the car. The buyer's order picks it up by itself when the car is sold, and the Partners tab uses it for the year-end report.
+        </p>
+        <DealFields deal={deal} onChange={setDeal} />
       </div>
 
       <div className="cost-section" style={adder ? { display: "none" } : undefined}>
@@ -4768,6 +4774,17 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
             <span>Total down payment</span>
             <input value={s.down_payment} onChange={set("down_payment")} inputMode="decimal" />
           </label>
+          {s.payment_type !== "finance" && totals.balanceDue > 0.005 && (
+            <button
+              type="button"
+              className="mini"
+              onClick={() =>
+                setS((prev) => ({ ...prev, down_payment: String(Math.round((num(prev.down_payment) + saleTotals(prev).balanceDue) * 100) / 100) }))
+              }
+            >
+              Customer paid the full balance — add it as payment
+            </button>
+          )}
           <div className="settle-row strong">
             <span>Total credit</span>
             <strong>{moneyCents(totals.totalCredit)}</strong>
@@ -4807,15 +4824,6 @@ function SaleForm({ initial, cars, onCancel, onSaved, notify }) {
             </>
           )}
         </aside>
-      </div>
-
-      <div className="cost-section">
-        <p className="micro gold">Investors &amp; profit split (private, not printed)</p>
-        <DealFields
-          deal={(s.buyer && s.buyer.deal) || null}
-          onChange={(d) => setS((prev) => ({ ...prev, buyer: { ...prev.buyer, deal: d || undefined } }))}
-          sale={s}
-        />
       </div>
 
       <div className="cost-section">
@@ -5213,11 +5221,11 @@ export function SaleDocument({ s, totals }) {
           <VN n={17} label="Less Payoff on Trade-In (approx.)" value={s.trade_payoff} />
           <VN n={18} label="Net Trade-In Credit (16−17)" value={totals.netTradeAllowance} />
           <VN n={19} label="Cash Deposit with Order" value={s.deposit} />
-          <VN n={20} label="Cash Due on Delivery" value={s.down_payment} />
+          <VN n={20} label="Cash Paid at Delivery / Down Payment" value={s.down_payment} />
           <VN n={21} label="Total Credits (18+19+20)" value={totals.netTradeAllowance + totals.totalCredit} strong />
           <VN
             n={22}
-            label={"NET BALANCE DUE AT SETTLEMENT (15−21)" + (financed ? " — TO BE FINANCED" : "")}
+            label={"NET BALANCE DUE AT SETTLEMENT (15−21)" + (financed ? " — TO BE FINANCED" : totals.balanceDue <= 0.005 ? " — PAID IN FULL" : "")}
             value={totals.balanceDue}
             strong
           />
