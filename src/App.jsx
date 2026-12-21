@@ -6,6 +6,7 @@ import {
   fetchPublicCars,
   fetchAllCars,
   insertCar,
+  findCarByVin,
   updateCar,
   deleteCar,
   uploadPhoto,
@@ -2236,6 +2237,8 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
   const [pendingDocs, setPendingDocs] = useState([]);
   const docFileRef = useRef(null);
   const savingRef = useRef(false);
+  const vinTyped = (v.vin || "").trim().toUpperCase();
+  const dupeCar = vinTyped.length >= 11 ? cars.find((c) => c.id !== (car && car.id) && (c.vin || "").toUpperCase() === vinTyped) : null;
 
   // Looks a VIN up and fills year/make/model/trim into whatever is still
   // blank. Used by the typed VIN, the barcode scanner and "Decode VIN".
@@ -2702,10 +2705,20 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
       setErr("To publish, also fill in the price and mileage — or save it as a draft and finish later.");
       return;
     }
+    // One car, one listing: a VIN already in inventory can't be used again (checked against
+    // the loaded list and against the database, in case this screen is out of date).
     const vinNow = (v.vin || "").trim().toUpperCase();
-    if (!car && vinNow) {
-      const dupe = cars.find((c) => (c.vin || "").toUpperCase() === vinNow);
-      if (dupe && !window.confirm(`There is already a ${title(dupe)} with this VIN in your inventory. Add it again?`)) return;
+    if (vinNow && (!car || vinNow !== String(car.vin || "").toUpperCase())) {
+      savingRef.current = true;
+      setBusy(true);
+      let dupe = cars.find((c) => c.id !== (car && car.id) && (c.vin || "").toUpperCase() === vinNow);
+      if (!dupe) dupe = await findCarByVin(vinNow, car && car.id).catch(() => null);
+      savingRef.current = false;
+      setBusy(false);
+      if (dupe) {
+        setErr(`This VIN is already in inventory as the ${title(dupe)}${dupe.sold ? " (sold)" : ""}. A car can only be added once — open that one from Inventory instead.`);
+        return;
+      }
     }
     savingRef.current = true;
     setErr("");
@@ -3014,6 +3027,12 @@ function CarForm({ car, cars = [], onCancel, onSaved, notify, adder = false }) {
               }}
             />
           </div>
+          {dupeCar && (
+            <p className="scan-hint warn">
+              This VIN is already in inventory as the {title(dupeCar)}
+              {dupeCar.sold ? " (sold)" : ""}. It can't be added twice — open that car from Inventory.
+            </p>
+          )}
           <p className="scan-hint">
             Upload a photo or PDF of the auction invoice, condition report, title or inspection
             receipt. It is read on this device, and the VIN, year, make, model, mileage and

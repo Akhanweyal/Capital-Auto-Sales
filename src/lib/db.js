@@ -82,6 +82,17 @@ export async function fetchPublicCars() {
   return data.map(fromRow);
 }
 
+// Another car already in inventory with this VIN (so one car can't be added twice).
+export async function findCarByVin(vin, excludeId) {
+  const v = String(vin || "").trim().toUpperCase();
+  if (v.length < 11) return null;
+  let q = supabase.from("cars").select("id,year,make,model,trim,sold").ilike("vin", v).limit(1);
+  if (excludeId) q = q.neq("id", excludeId);
+  const { data, error } = await q;
+  if (error) throw error;
+  return data && data[0] ? data[0] : null;
+}
+
 export async function fetchAllCars() {
   const { data, error } = await supabase
     .from("cars")
