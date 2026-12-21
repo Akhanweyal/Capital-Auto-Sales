@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useEffect } from "react";
 import { supabase } from "./lib/db.js";
+import { VehicleSearch, vehicleMatches } from "./VehicleSearch.jsx";
 import { blankDeal, dealSplit, hasDeal, fetchDealPeople } from "./lib/deals.js";
 
 export function useDealPeople() {
@@ -133,6 +134,7 @@ function printHtml(title, body) {
 export function PartnersReport({ sales, onTogglePaid }) {
   const peopleList = useDealPeople();
   const [year, setYear] = useState(String(new Date().getFullYear()));
+  const [carQ, setCarQ] = useState("");
 
   const all = useMemo(
     () =>
@@ -148,6 +150,10 @@ export function PartnersReport({ sales, onTogglePaid }) {
     return [...ys].sort().reverse();
   }, [all]);
   const rows = useMemo(() => all.filter((r) => year === "all" || String(r.s.sale_date || "").slice(0, 4) === year), [all, year]);
+  const carRows = rows.filter(({ s, x }) => {
+    const v = s.vehicle || {};
+    return vehicleMatches(carQ, v.year, v.make, v.model, v.trim, v.vin, x.ownerLabel);
+  });
   const missing = sales.filter(
     (s) => s.finalized && !hasDeal(s.buyer && s.buyer.deal) && (year === "all" || String(s.sale_date || "").slice(0, 4) === year)
   ).length;
@@ -291,6 +297,7 @@ export function PartnersReport({ sales, onTogglePaid }) {
       </table>
 
       <h3 style={{ marginTop: 24 }}>By car</h3>
+      <VehicleSearch value={carQ} onChange={setCarQ} shown={carRows.length} total={rows.length} />
       <table className="rep-table">
         <thead>
           <tr>
@@ -303,7 +310,7 @@ export function PartnersReport({ sales, onTogglePaid }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ s, x }) => {
+          {carRows.map(({ s, x }) => {
             const v = s.vehicle || {};
             return (
               <tr key={s.id}>

@@ -32,7 +32,8 @@ import {
 import { BLANK_SALE, calcVaTax, saleTotals, salesToCsv, todayLocal, num, SERVICE_CONTRACT_TAX_RATE } from "./lib/sales.js";
 import { decodeVin, isValidVinFormat, isValidVin, extractVin } from "./lib/vin.js";
 import { readVehicleDocument, imagesForAI, interpretAIReading } from "./lib/auctionDoc.js";
-import { DOC_CATEGORIES, uploadDocument, fetchDocuments, signedDocUrl } from "./lib/documents.js";
+import { DOC_CATEGORIES, uploadDocument, fetchDocuments, signedDocUrl, deleteDocument, docPerms } from "./lib/documents.js";
+import { VehicleSearch, vehicleMatches } from "./VehicleSearch.jsx";
 import { logTestDrive, fetchTestDrives, fetchAllTestDrives, markReturned, OPERATOR_TYPES } from "./lib/testDrives.js";
 import { buildVehicleRecords, recordsToCsv, RETENTION_YEARS, STATUS_TEXT } from "./lib/records.js";
 import { loadDocumentPages, printStoredDocument } from "./lib/recordsPrint.js";
@@ -924,6 +925,7 @@ function Admin({ go, say }) {
   const [session, setSession] = useState(undefined); // undefined = still checking
   const [profile, setProfile] = useState(null);
   const [profileReady, setProfileReady] = useState(false);
+  docPerms.canDelete = !!profile && profile.role === "admin";
   const [cars, setCars] = useState([]);
   const [leads, setLeads] = useState([]);
   const [sales, setSales] = useState([]);
@@ -1406,8 +1408,10 @@ const INVENTORY_GROUPS = {
 
 function Inventory({ cars, onEdit, onAdd, onSell, patch, remove, notify }) {
   const [show, setShow] = useState("all"); // all | live | drafts | sold
+  const [q, setQ] = useState("");
   const count = (k) => cars.filter(INVENTORY_GROUPS[k].test).length;
-  const shown = show === "all" ? cars : cars.filter(INVENTORY_GROUPS[show].test);
+  const inGroup = show === "all" ? cars : cars.filter(INVENTORY_GROUPS[show].test);
+  const shown = inGroup.filter((c) => vehicleMatches(q, c.year, c.make, c.model, c.trim, c.color, c.vin));
   const toggle = (k) => setShow((cur) => (cur === k ? "all" : k));
 
   if (!cars.length)
@@ -1448,8 +1452,10 @@ function Inventory({ cars, onEdit, onAdd, onSell, patch, remove, notify }) {
         </p>
       )}
 
+      <VehicleSearch value={q} onChange={setQ} shown={shown.length} total={inGroup.length} />
+
       <div className="rows">
-        {shown.length === 0 && <p className="scan-hint">No cars in this group.</p>}
+        {shown.length === 0 && <p className="scan-hint">{q.trim() ? "No car matches that search." : "No cars in this group."}</p>}
         {shown.map((c) => (
           <div key={c.id} className={"row" + (c.sold ? " is-sold" : "")}>
             <div className="row-img">{c.cover ? <img src={c.cover} alt="" /> : <CarGhost />}</div>
@@ -1794,6 +1800,23 @@ function VinScanner({ onDetect, onClose }) {
    receipts, buyer's orders) — reused on both the car form and the sale
    form, and searchable fleet-wide from the Documents admin tab. Private
    storage: never shown on the public website. ---------- */
+// Admin-only removal of a wrongly added document. The file and its row are deleted, but a
+// log line (who, when, why, what it was) is kept so the removal itself stays on record.
+async function removeDocument(d, notify) {
+  if (!window.confirm(`Delete "${d.label || d.file_name}" from this vehicle's file?\n\nThe file is removed for good. A note that it was removed (who, when, why) is kept in the removal log.`)) return false;
+  const reason = window.prompt("Why is it being removed? (kept in the log)", "Added to the wrong vehicle");
+  if (reason === null) return false;
+  try {
+    await deleteDocument(d, reason.trim());
+    notify("Document deleted.");
+    return true;
+  } catch (e) {
+    const msg = (e && e.message) || "";
+    notify(/document_log|relation|PGRST205/.test(msg) ? "Run supabase/document-delete.sql in the Supabase SQL Editor first." : msg || "Couldn't delete that document.");
+    return false;
+  }
+}
+
 function DocumentsPanel({
   carId,
   saleId,
@@ -1893,7 +1916,7 @@ function DocumentsPanel({
       <p className="scan-hint">
         {pendingMode
           ? "Attached now, saved once you save this record below."
-          : "Permanent once added — there's no delete, by design, for a dealer-board inquiry."}
+          : "Kept on file for a dealer-board inquiry. If one was added by mistake, an admin can delete it — the removal is logged."}
       </p>
       <div className="docs-add-row">
         <select value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -1963,6 +1986,11 @@ function DocumentsPanel({
               <button type="button" className="linkish" onClick={() => printDocFile(d)}>
                 Print
               </button>
+              {docPerms.canDelete && (
+                <button type="button" className="linkish danger" onClick={async () => (await removeDocument(d, notify)) && setDocs((x) => x.filter((y) => y.id !== d.id))}>
+                  Delete
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -3293,7 +3321,12 @@ function Leads({ leads, onToggle, onDelete }) {
 /* ============================================================
    SALES — buyer's orders + records
    ============================================================ */
-function SalesList({ sales, onNew, onEdit, onDelete }) {
+function SalesList({ sales: allSales, onNew, onEdit, onDelete }) {
+  const [q, setQ] = useState("");
+  const sales = allSales.filter((s) => {
+    const v = s.vehicle || {};
+    return vehicleMatches(q, v.year, v.make, v.model, v.trim, v.vin, s.buyer && s.buyer.name);
+  });
   const finalizedSales = sales.filter((s) => s.finalized);
   const totalRevenue = finalizedSales.reduce((sum, s) => sum + saleTotals(s).totalDue, 0);
   const totalProfit = finalizedSales.reduce((sum, s) => sum + saleTotals(s).netProfit, 0);
@@ -3311,7 +3344,7 @@ function SalesList({ sales, onNew, onEdit, onDelete }) {
     URL.revokeObjectURL(url);
   };
 
-  if (!sales.length)
+  if (!allSales.length)
     return (
       <div className="empty">
         <Badge size={64} />
@@ -3349,7 +3382,10 @@ function SalesList({ sales, onNew, onEdit, onDelete }) {
         </button>
       </div>
 
+      <VehicleSearch value={q} onChange={setQ} shown={sales.length} total={allSales.length} />
+
       <div className="rows">
+        {sales.length === 0 && <p className="scan-hint">No sale matches that search.</p>}
         {sales.map((s) => {
           const t = saleTotals(s);
           const v = s.vehicle || {};
@@ -3524,6 +3560,11 @@ function DocumentsAudit({ notify, cars = [] }) {
                   <button type="button" className="linkish" onClick={() => printDocFile(d)}>
                     Print
                   </button>
+                  {docPerms.canDelete && (
+                    <button type="button" className="linkish danger" onClick={async () => (await removeDocument(d, notify)) && setDocs((x) => x.filter((y) => y.id !== d.id))}>
+                      Delete
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -3610,7 +3651,7 @@ function VehicleFiles({ cars, sales, notify }) {
   );
 
   const open = openKey && records.find((r) => r.key === openKey);
-  if (open) return <VehicleFile rec={open} onBack={() => setOpenKey(null)} notify={notify} />;
+  if (open) return <VehicleFile rec={open} onBack={() => setOpenKey(null)} notify={notify} onDocDeleted={(id) => setDocs((ds) => ds.filter((x) => x.id !== id))} />;
 
   const needle = q.trim().toLowerCase();
   const shown = records.filter((r) => {
@@ -3688,7 +3729,7 @@ function VehicleFiles({ cars, sales, notify }) {
   );
 }
 
-function VehicleFile({ rec, onBack, notify }) {
+function VehicleFile({ rec, onBack, notify, onDocDeleted }) {
   const [printDoc, setPrintDoc] = usePrintDoc();
   const [loaded, setLoaded] = useState([]);
   const [prep, setPrep] = useState("");
@@ -3841,6 +3882,11 @@ function VehicleFile({ rec, onBack, notify }) {
                     <button type="button" className="linkish" onClick={() => printDocFile(d)}>
                       Print
                     </button>
+                    {docPerms.canDelete && (
+                      <button type="button" className="linkish danger" onClick={async () => (await removeDocument(d, notify)) && onDocDeleted && onDocDeleted(d.id)}>
+                        Delete
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

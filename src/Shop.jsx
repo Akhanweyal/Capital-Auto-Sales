@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { PrintPortal, usePrintDoc } from "./App.jsx";
 import { uploadDocument } from "./lib/documents.js";
 import CarRecon, { carLabel } from "./CarRecon.jsx";
+import { VehicleSearch, vehicleMatches } from "./VehicleSearch.jsx";
 import {
   DEFAULT_SETTINGS,
   STATUSES,
@@ -1290,12 +1291,14 @@ function ReportsView({ tickets, ledger, settings }) {
 /* ---------- inventory recon by car ---------- */
 function ReconView({ tickets, cars, settings, onOpen }) {
   const [openId, setOpenId] = useState("");
+  const [q, setQ] = useState("");
+  const by = useMemo(() => reconByCar(tickets, settings), [tickets, settings]);
   const openCar = cars.find((c) => c.id === openId);
   if (openCar) return <CarRecon car={openCar} tickets={tickets} settings={settings} onBack={() => setOpenId("")} onOpen={onOpen} />;
-  const by = useMemo(() => reconByCar(tickets, settings), [tickets, settings]);
-  const rows = Object.entries(by)
+  const allRows = Object.entries(by)
     .map(([id, g]) => ({ id, g, car: cars.find((c) => c.id === id) }))
     .sort((a, b) => b.g.cost - a.g.cost);
+  const rows = allRows.filter(({ car }) => !car || vehicleMatches(q, car.year, car.make, car.model, car.trim, car.vin));
   const unlinked = tickets.filter((t) => t.source === "dealer" && t.status !== "void" && !t.carId);
   return (
     <>
@@ -1314,8 +1317,9 @@ function ReconView({ tickets, cars, settings, onOpen }) {
       <p className="scan-hint" style={{ margin: "10px 0" }}>
         All shop work on our own cars, grouped by car, so each car's real reconditioning cost is on record before it's priced or sold. When you start a buyer's order for one of these cars, this cost is added to its expenses so the profit is right.
       </p>
+      <VehicleSearch value={q} onChange={setQ} shown={rows.length} total={allRows.length} />
       {rows.length === 0 ? (
-        <p className="scan-hint">No inventory work yet. Tickets marked “Dealer inventory” and linked to a car appear here.</p>
+        <p className="scan-hint">{q.trim() ? "No car matches that search." : "No inventory work yet. Tickets marked “Dealer inventory” and linked to a car appear here."}</p>
       ) : (
         <div className="shop-scroll">
           <table className="shop-table">

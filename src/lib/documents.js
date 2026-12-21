@@ -81,10 +81,34 @@ export async function fetchDocuments(filters = {}) {
   return data;
 }
 
-// No deleteDocument export, deliberately: the RLS policy on both the
-// documents table and the car-documents bucket only grants select/insert,
-// so a delete call would fail anyway. Once a document is archived, it stays
-// archived — that's the point, for a dealer-board inquiry.
+// Set by the admin screen: only an admin may remove a wrongly added document.
+export const docPerms = { canDelete: false };
+
+// Removes a document and its file, after writing a line to document_log (who, when,
+// why, what it was) so the removal itself stays on record. Admin only (supabase/document-delete.sql).
+export async function deleteDocument(doc, reason) {
+  const by = await currentUserEmail().catch(() => "");
+  const { error: logErr } = await supabase.from("document_log").insert({
+    removed_by: by,
+    reason: reason || "",
+    doc_id: doc.id,
+    car_id: doc.car_id || null,
+    sale_id: doc.sale_id || null,
+    category: doc.category || "",
+    label: doc.label || "",
+    file_name: doc.file_name || "",
+    vin: doc.vin || "",
+    vehicle: doc.vehicle || "",
+    path: doc.path || "",
+    uploaded_by: doc.uploaded_by || "",
+    uploaded_at: doc.created_at || null,
+  });
+  if (logErr) throw logErr;
+  const { data, error } = await supabase.from("documents").delete().eq("id", doc.id).select("id");
+  if (error) throw error;
+  if (!data || !data.length) throw new Error("Only an admin can delete a document.");
+  await supabase.storage.from(BUCKET).remove([doc.path]).catch(() => {});
+}
 
 export async function signedDocUrl(path, expiresIn = 300) {
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, expiresIn);

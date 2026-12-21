@@ -682,3 +682,7 @@ html,body{max-width:100%;overflow-x:hidden}
 .svc-chip{display:inline-flex;align-items:center;gap:6px;background:var(--navy-700);color:#fff;padding:4px 6px 4px 10px;font-size:13px;border-radius:2px}
 .svc-chip button{background:none;border:0;color:#fff;cursor:pointer;font-size:13px}
 @media(max-width:560px){.svc-row{grid-template-columns:1fr}}
+
+/* vehicle search bar shown above the vehicle lists */
+.vsearch{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+.vsearch input{flex:1;min-width:0;border:1px solid var(--line);padding:10px 12px;font:inherit}
