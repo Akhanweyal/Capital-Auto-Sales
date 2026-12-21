@@ -276,6 +276,20 @@ export async function saveTicket(t) {
   if (error) throw error;
   return ticketFromRow(data);
 }
+// Every ticket for a vehicle: linked to the car, or entered with its VIN.
+export async function fetchTicketsForVehicle(carIds, vin) {
+  const ids = (carIds || []).filter(Boolean);
+  const v = String(vin || "").trim().toUpperCase();
+  const queries = [];
+  if (ids.length) queries.push(supabase.from("shop_tickets").select("*").in("car_id", ids));
+  if (v.length >= 11) queries.push(supabase.from("shop_tickets").select("*").filter("vehicle->>vin", "eq", v));
+  const found = new Map();
+  for (const r of await Promise.all(queries)) {
+    if (r.error) throw r.error;
+    for (const row of r.data || []) found.set(row.id, row);
+  }
+  return [...found.values()].map(ticketFromRow).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+}
 export async function deleteTicket(id) {
   const { error } = await supabase.from("shop_tickets").delete().eq("id", id);
   if (error) throw error;

@@ -55,6 +55,13 @@ export default function Shop({ cars, notify, isAdmin, mechanic }) {
   const [sub, setSub] = useState("tickets");
   const [editing, setEditing] = useState(null);
 
+  // Save a ticket without leaving the screen (printing a ticket files it first).
+  const persist = async (t) => {
+    const saved = await saveTicket(t);
+    setTickets((ts) => (ts || []).some((x) => x.id === saved.id) ? ts.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...(ts || [])]);
+    return saved;
+  };
+
   const load = useCallback(async () => {
     try {
       const [t, l, s] = await Promise.all([fetchTickets(), mechanic ? Promise.resolve([]) : fetchLedger(), fetchSettings()]);
@@ -100,6 +107,7 @@ export default function Shop({ cars, notify, isAdmin, mechanic }) {
         settings={settings}
         notify={notify}
         onCancel={() => setEditing(null)}
+        onPersist={persist}
         onSaved={(saved) => {
           setTickets((ts) => (ts.some((x) => x.id === saved.id) ? ts.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...ts]));
           setEditing(null);
@@ -119,7 +127,7 @@ export default function Shop({ cars, notify, isAdmin, mechanic }) {
     ["recon", "Inventory recon"],
     ["setup", "Shop setup"],
   ];
-  const subs = mechanic ? SUBS.slice(0, 1) : SUBS;
+  const subs = mechanic ? [SUBS[0], ["history", "History"]] : SUBS;
 
   return (
     <div className="form">
@@ -135,7 +143,9 @@ export default function Shop({ cars, notify, isAdmin, mechanic }) {
         <p className="scan-hint">Loading…</p>
       ) : (
         <>
-          {sub === "tickets" && <TicketsView tickets={tickets} settings={settings} cars={cars} mechanic={!!mechanic} onOpen={setEditing} />}
+          {(sub === "tickets" || sub === "history") && (
+            <TicketsView key={sub} history={sub === "history"} tickets={tickets} settings={settings} cars={cars} mechanic={!!mechanic} onOpen={setEditing} onPersist={persist} notify={notify} />
+          )}
           {sub === "money" && <MoneyView ledger={ledger} setLedger={setLedger} settings={settings} notify={notify} />}
           {sub === "reports" && <ReportsView tickets={tickets} ledger={ledger} settings={settings} />}
           {sub === "recon" && <ReconView tickets={tickets} cars={cars} settings={settings} onOpen={setEditing} />}
@@ -180,14 +190,14 @@ function carTicket(car, settings, tickets, shop) {
     source: "dealer",
     taxRate: 0,
     carId: car.id,
-    vehicle: { year: String(car.year || ""), make: car.make || "", model: car.model || "", trim: car.trim || "", color: car.color || "", vin: car.vin || "", miles: car.mileage ? String(car.mileage) : "" },
+    vehicle: { year: String(car.year || ""), make: car.make || "", model: car.model || "", trim: car.trim || "", color: car.color || "", vin: (car.vin || "").toUpperCase(), miles: car.mileage ? String(car.mileage) : "" },
   };
 }
 
-function TicketsView({ tickets, settings, cars, mechanic, onOpen }) {
+function TicketsView({ tickets, settings, cars, mechanic, onOpen, onPersist, notify, history }) {
   const [shop, setShop] = useState("all");
   const [source, setSource] = useState("all");
-  const [status, setStatus] = useState("active");
+  const [status, setStatus] = useState(history ? "all" : "active");
   const [q, setQ] = useState("");
   const [printDoc, setPrintDoc] = usePrintDoc();
   const [pick, setPick] = useState("");
@@ -201,10 +211,24 @@ function TicketsView({ tickets, settings, cars, mechanic, onOpen }) {
       : [];
   const pickedCar = cars.find((c) => c.id === pick);
 
+  // Printing a ticket for an inventory car files it under that car first, so the
+  // number on the paper is a real ticket the shop and the car both have on record.
+  const printCar = async (car) => {
+    const blankOne = (x) => x.carId === car.id && x.status === "open" && !(x.concern || "").trim() && !(x.services || []).length && (x.lines || []).every((l) => !(l.desc || "").trim());
+    try {
+      const existing = tickets.find(blankOne);
+      const ticket = existing || (await onPersist({ ...carTicket(car, settings, tickets, shopArg), lines: [] }));
+      setPrintDoc({ ticket });
+      if (!existing) notify(`Ticket ${ticket.num} saved to this car and sent to print.`);
+    } catch (e) {
+      notify("Couldn't save the ticket, so it wasn't printed. " + (e && e.message ? e.message : ""));
+    }
+  };
+
   const live = tickets.filter((t) => t.status !== "void");
   const shown = tickets
     .filter((t) => {
-      if (mechanic && (t.status === "closed" || t.status === "void")) return false;
+      if (mechanic && !history && (t.status === "closed" || t.status === "void")) return false;
       if (shop !== "all" && t.shop !== shop) return false;
       if (source !== "all" && t.source !== source) return false;
       if (status === "active" && (t.status === "closed" || t.status === "void")) return false;
@@ -243,7 +267,7 @@ function TicketsView({ tickets, settings, cars, mechanic, onOpen }) {
           <option value="outside">Outside customers</option>
           <option value="own">Our tow trucks</option>
         </select>
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status" style={mechanic ? { display: "none" } : undefined}>
+        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status" style={mechanic && !history ? { display: "none" } : undefined}>
           <option value="active">Active (not closed)</option>
           <option value="all">All statuses</option>
           {STATUSES.map(([v, l]) => (
@@ -262,7 +286,7 @@ function TicketsView({ tickets, settings, cars, mechanic, onOpen }) {
               <button className="mini" onClick={() => onOpen(carTicket(c, settings, tickets, shopArg))}>
                 New ticket
               </button>
-              <button className="mini" onClick={() => setPrintDoc({ ticket: carTicket(c, settings, tickets, shopArg) })}>
+              <button className="mini" onClick={() => printCar(c)}>
                 Print ticket
               </button>
             </div>
@@ -283,7 +307,7 @@ function TicketsView({ tickets, settings, cars, mechanic, onOpen }) {
             <button className="btn btn-gold" onClick={() => onOpen(carTicket(pickedCar, settings, tickets, shopArg))}>
               Open ticket
             </button>
-            <button className="btn btn-navy" onClick={() => setPrintDoc({ ticket: carTicket(pickedCar, settings, tickets, shopArg) })}>
+            <button className="btn btn-navy" onClick={() => printCar(pickedCar)}>
               Print ticket
             </button>
           </>
@@ -354,7 +378,7 @@ function TicketsView({ tickets, settings, cars, mechanic, onOpen }) {
 }
 
 /* ---------- ticket form ---------- */
-function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechanic, onCancel, onSaved, onDeleted }) {
+function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechanic, onCancel, onSaved, onDeleted, onPersist }) {
   const [t, setT] = useState(() => structuredClone(initial));
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -378,7 +402,8 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
 
   const toggleService = (s) => set({ services: t.services.includes(s) ? t.services.filter((x) => x !== s) : [...t.services, s] });
 
-  const save = async () => {
+  // stay: save and keep the form open (used when printing), returning the saved ticket.
+  const save = async (stay) => {
     if (dealer && !t.carId && !t.vehicle.vin) return notify("Pick the inventory car (or enter its VIN) for dealer work.");
     if (!(t.num || "").trim()) return notify("Enter the ticket number.");
     if (!dealer && !own && !t.customer.name.trim()) return notify("Add the customer's name.");
@@ -396,11 +421,18 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
     try {
       const saved = await saveTicket({ ...t, carId, num: t.num.trim(), lines, customer: { name: t.customer.name.trim(), phone: t.customer.phone.trim(), address: (t.customer.address || "").trim(), company: (t.customer.company || "").trim(), ein: (t.customer.ein || "").trim() }, vehicle: { ...t.vehicle, vin: (t.vehicle.vin || "").toUpperCase() } });
       notify(`Ticket ${saved.num} saved.`);
+      if (stay) {
+        setT(structuredClone(saved));
+        if (onPersist) await onPersist(saved);
+        setBusy(false);
+        return saved;
+      }
       onSaved(saved);
     } catch (e) {
       notify("Couldn't save the ticket. " + (e && e.message ? e.message : ""));
     }
     setBusy(false);
+    return null;
   };
 
   const remove = async () => {
@@ -703,11 +735,18 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
       </div>
 
       <div className="shop-actions" style={{ marginTop: 22 }}>
-        <button className="btn btn-gold" disabled={busy} onClick={save}>
+        <button className="btn btn-gold" disabled={busy} onClick={() => save()}>
           {busy ? "Saving…" : t.id ? "Save ticket" : "Open ticket"}
         </button>
-        <button className="btn btn-navy" onClick={() => setPrintDoc({ ticket: t })}>
-          Print ticket
+        <button
+          className="btn btn-navy"
+          disabled={busy}
+          onClick={async () => {
+            const saved = await save(true); // printing files the ticket first
+            if (saved) setPrintDoc({ ticket: saved });
+          }}
+        >
+          Save &amp; print ticket
         </button>
         <button className="linkish" onClick={onCancel}>
           Back

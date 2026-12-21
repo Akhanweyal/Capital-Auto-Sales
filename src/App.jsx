@@ -40,7 +40,7 @@ import { postText } from "./lib/social.js";
 import Shop from "./Shop.jsx";
 import { DealFields, PartnersReport } from "./Deals.jsx";
 import { blankDeal, hasDeal } from "./lib/deals.js";
-import { fetchCarRecon, linkTicketsToCar } from "./lib/shop.js";
+import { fetchCarRecon, linkTicketsToCar, fetchTicketsForVehicle, ticketTotals, STATUS_LABEL } from "./lib/shop.js";
 
 /* ============================================================
    YOUR BUSINESS DETAILS — edit this block and nothing else
@@ -3692,6 +3692,16 @@ function VehicleFile({ rec, onBack, notify }) {
   const [printDoc, setPrintDoc] = usePrintDoc();
   const [loaded, setLoaded] = useState([]);
   const [prep, setPrep] = useState("");
+  const [shopTickets, setShopTickets] = useState(null);
+  useEffect(() => {
+    let live = true;
+    fetchTicketsForVehicle((rec.cars || []).map((c) => c.id), rec.vin)
+      .then((t) => live && setShopTickets(t))
+      .catch(() => live && setShopTickets([]));
+    return () => {
+      live = false;
+    };
+  }, [rec]);
 
   const view = async (d) => {
     try {
@@ -3836,6 +3846,28 @@ function VehicleFile({ rec, onBack, notify }) {
               </ul>
             </div>
           ))
+        )}
+      </div>
+
+      <div className="cost-section">
+        <p className="micro gold">Shop &amp; repair tickets ({shopTickets ? shopTickets.length : "…"})</p>
+        {shopTickets && shopTickets.length === 0 ? (
+          <p className="scan-hint">No shop tickets for this vehicle.</p>
+        ) : (
+          <ul className="docs-list">
+            {(shopTickets || []).map((t) => (
+              <li key={t.id}>
+                <span className="doc-name">
+                  {t.num} · {STATUS_LABEL[t.status] || t.status}
+                  {t.concern ? ` · ${t.concern.slice(0, 80)}` : ""}
+                </span>
+                <span className="doc-date">
+                  {t.date}
+                  {t.source === "outside" ? "" : ` · ${moneyCents(ticketTotals(t).total)}`}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
