@@ -346,7 +346,7 @@ function TicketsView({ tickets, settings, cars, mechanic, onOpen, onPersist, not
                   </p>
                   <div className="chips">
                     <span className={"chip shop-" + t.status}>{STATUS_LABEL[t.status] || t.status}</span>
-                    <span className={"chip" + (mechanic ? " shop-hide" : "")}>
+                    <span className="chip">
                       {t.source !== "outside"
                         ? `Total ${cents(r.total)}`
                         : r.balance > 0.004
@@ -599,7 +599,7 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
         <p className="micro gold">Labor, parts &amp; sublet</p>
         <div className="shop-lines">
           {t.lines.map((l, i) => (
-            <div className={"shop-line" + (mechanic ? " mech" : "")} key={i}>
+            <div className="shop-line" key={i}>
               <select
                 value={l.kind}
                 onChange={(e) => setLine(i, { kind: e.target.value, ...(e.target.value === "labor" ? { unit: l.unit || settings.laborRate, cost: 0 } : {}) })}
@@ -618,7 +618,7 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
                 placeholder={l.kind === "labor" ? "Work performed" : l.kind === "part" ? "Part name / number" : l.kind === "sublet" ? "Sent out to / work" : "Fee"}
               />
               <input value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} inputMode="decimal" aria-label={l.kind === "labor" ? "Hours" : "Quantity"} title={l.kind === "labor" ? "Hours" : "Qty"} />
-              {!mechanic && (
+              {(
                 <>
               <input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} inputMode="decimal" aria-label="Price each" title={l.kind === "labor" ? "Rate / hr" : "Price each"} />
               {l.kind === "part" || l.kind === "sublet" ? (
@@ -634,7 +634,7 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
               </button>
             </div>
           ))}
-          <p className="scan-hint">{mechanic ? "Type · what was done or the part · hours or quantity" : "Columns: type · description · hours/qty · rate or price each · our cost each (parts & sublet) · amount"}</p>
+          <p className="scan-hint">{"Columns: type · description · hours/qty · rate or price each · our cost each (parts & sublet) · amount"}</p>
         </div>
         <div className="shop-actions">
           {LINE_KINDS.map(([k, label]) => (
@@ -645,15 +645,7 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
         </div>
       </div>
 
-      {mechanic && (
-        <div className="fields">
-          <label className="full">
-            <span>Mechanic notes</span>
-            <textarea rows={3} value={t.notes} onChange={(e) => set({ notes: e.target.value })} />
-          </label>
-        </div>
-      )}
-      <div className={"shop-summary" + (mechanic ? " shop-hide" : "")}>
+      <div className="shop-summary">
         <div className="fields" style={{ marginTop: 0 }}>
           <label>
             <span>Tax on parts %</span>
@@ -890,8 +882,8 @@ export function TicketPrint({ t, settings, blank, mechanic }) {
               <td>{(LINE_KINDS.find((k) => k[0] === l.kind) || ["", ""])[1]}</td>
               <td>{l.desc}</td>
               <td className="n">{n2(l.qty)}</td>
-              <td className="n">{mechanic ? "" : cents(l.unit)}</td>
-              <td className="n">{mechanic ? "" : cents(n2(l.qty) * n2(l.unit))}</td>
+              <td className="n">{cents(l.unit)}</td>
+              <td className="n">{cents(n2(l.qty) * n2(l.unit))}</td>
             </tr>
           ))}
           {Array.from({ length: spare }).map((_, i) => (
@@ -911,7 +903,7 @@ export function TicketPrint({ t, settings, blank, mechanic }) {
           <p>Mechanic signature: ______________________ Date: __________</p>
           <p>{dealer ? "Approved by: ______________________" : "Customer approval: ______________________"}</p>
         </div>
-        <table className={"wo-tot" + (mechanic ? " shop-hide" : "")}>
+        <table className="wo-tot">
           <tbody>
             <tr>
               <td>Labor</td>
