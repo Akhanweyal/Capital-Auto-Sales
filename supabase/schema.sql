@@ -570,15 +570,19 @@ returns trigger
 language plpgsql
 as $$
 begin
-  if tg_table_name = 'sales' and old.finalized then
-    raise exception 'A finalized sale must be kept for 5 years (Va. Code 46.2-1529) and cannot be deleted.';
-  end if;
-  if tg_table_name = 'cars' and old.sold then
-    raise exception 'A sold car must be kept for 5 years (Va. Code 46.2-1529) and cannot be deleted.';
-  end if;
-  -- An admin may delete one on purpose (a test or a mistake); everyone else marks it Void.
-  if tg_table_name = 'shop_tickets' and old.status = 'closed' and not public.is_admin() then
-    raise exception 'A closed repair ticket is a service record and cannot be deleted by a non-admin. Mark it Void instead.';
+  if tg_table_name = 'sales' then
+    if (to_jsonb(old) ->> 'finalized') = 'true' then
+      raise exception 'A finalized sale must be kept for 5 years (Va. Code 46.2-1529) and cannot be deleted.';
+    end if;
+  elsif tg_table_name = 'cars' then
+    if (to_jsonb(old) ->> 'sold') = 'true' then
+      raise exception 'A sold car must be kept for 5 years (Va. Code 46.2-1529) and cannot be deleted.';
+    end if;
+  elsif tg_table_name = 'shop_tickets' then
+    -- An admin may delete one on purpose (a test or a mistake); everyone else marks it Void.
+    if (to_jsonb(old) ->> 'status') = 'closed' and not public.is_admin() then
+      raise exception 'A closed repair ticket is a service record and cannot be deleted by a non-admin. Mark it Void instead.';
+    end if;
   end if;
   return old;
 end;
