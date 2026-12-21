@@ -1814,7 +1814,7 @@ async function removeDocument(d, notify) {
     return true;
   } catch (e) {
     const msg = (e && e.message) || "";
-    notify(/document_log|relation|PGRST205/.test(msg) ? "Run supabase/document-delete.sql in the Supabase SQL Editor first." : msg || "Couldn't delete that document.");
+    notify(/does not exist|PGRST205|schema cache|42P01/.test(msg + " " + ((e && e.code) || "")) ? "Run supabase/document-delete.sql in the Supabase SQL Editor first." : msg ? "Couldn't delete that document — " + msg : "Couldn't delete that document.");
     return false;
   }
 }
