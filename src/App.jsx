@@ -1154,7 +1154,8 @@ function Admin({ go, say }) {
       setCars((cs) => cs.filter((c) => c.id !== car.id));
       notify("Listing deleted.");
     } catch (e) {
-      notify("Couldn't delete that listing.");
+      console.error("delete car failed", e);
+      notify("Couldn't delete that listing" + (e && (e.message || e.details) ? " — " + (e.message || e.details) : "."));
     }
   };
 
