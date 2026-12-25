@@ -154,9 +154,13 @@ export function PartnersReport({ sales, onTogglePaid }) {
     const v = s.vehicle || {};
     return vehicleMatches(carQ, v.year, v.make, v.model, v.trim, v.vin, x.ownerLabel);
   });
-  const missing = sales.filter(
+  const unset = sales.filter(
     (s) => s.finalized && !hasDeal(s.buyer && s.buyer.deal) && (year === "all" || String(s.sale_date || "").slice(0, 4) === year)
-  ).length;
+  );
+  const missing = unset.length;
+  const drafts = sales.filter((s) => !s.finalized).length;
+  const carName = (s) => [s.vehicle && s.vehicle.year, s.vehicle && s.vehicle.make, s.vehicle && s.vehicle.model].filter(Boolean).join(" ") || "Vehicle not entered";
+  const noCost = rows.filter(({ s }) => !(Number(s.car_cost) > 0));
 
   // One line per person per car.
   const entries = useMemo(() => {
@@ -248,13 +252,23 @@ export function PartnersReport({ sales, onTogglePaid }) {
     return (
       <div className="empty">
         <h3>No investor / profit-split deals yet</h3>
-        <p>Set whose money is in a car (and the split) on the car form or on its buyer's order. Finalized sales then show up here automatically.</p>
+        <p>
+          A sale shows here once it is finalized and its car says whose money is in it (Inventory → Edit → Ownership &amp; profit split → Save). On file now:{" "}
+          {sales.length - drafts} finalized, {drafts} still draft.
+        </p>
+        {unset.length > 0 && <p>Finalized, but no ownership set: {unset.map(carName).join(", ")}.</p>}
       </div>
     );
 
   return (
     <div className="partners">
       {yearPicker}
+      {!peopleList.length && (
+        <p className="scan-hint warn">The list of partners and percentages hasn't been set up in the database, so nobody is getting a share of dealership cars.</p>
+      )}
+      {noCost.length > 0 && (
+        <p className="scan-hint warn">No purchase cost entered for: {noCost.map(({ s }) => carName(s)).join(", ")}. Their profit is too high until you add it on the car.</p>
+      )}
       <p className="scan-hint">
         Built automatically from finalized sales — nothing to re-type. "Owed" is the profit share plus, for an investor's car, their money back;
         the dealership line includes the processing fee{rows.some((r) => r.x.type === "dealer") ? " and the cost back on dealership-funded cars" : ""}.

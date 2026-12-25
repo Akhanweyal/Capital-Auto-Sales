@@ -298,6 +298,15 @@ export async function upsertCarCost(carId, { cost, expenses, deal }) {
   if (error) throw error;
 }
 
+// Every car's cost record, keyed by car id (staff only, like fetchCarCost).
+export async function fetchAllCarCosts() {
+  const { data, error } = await supabase.from("car_costs").select("*");
+  if (error) throw error;
+  const out = {};
+  for (const r of data || []) out[r.car_id] = { cost: Number(r.cost) || 0, expenses: Array.isArray(r.expenses) ? r.expenses : [], deal: r.deal || null };
+  return out;
+}
+
 /* ---------- buyer's orders / sales records (private) ---------- */
 export async function fetchSales() {
   const { data, error } = await supabase.from("sales").select("*").order("created_at", { ascending: false });

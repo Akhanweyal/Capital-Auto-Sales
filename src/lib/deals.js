@@ -23,6 +23,49 @@ export const hasDeal = (d) => !!d && (d.type === "dealer" || (d.type === "owner"
 const num = (x) => Number(String(x == null ? "" : x).replace(/[^0-9.\-]/g, "")) || 0;
 const r2 = (x) => Math.round(x * 100) / 100;
 
+// The car a sale is for: linked by id, or (for an order typed in by hand) by VIN.
+export function saleCarId(sale, cars = []) {
+  if (sale.car_id) return sale.car_id;
+  const vin = String((sale.vehicle && sale.vehicle.vin) || "").trim().toUpperCase();
+  const hit = vin.length >= 11 && cars.find((c) => String(c.vin || "").toUpperCase() === vin);
+  return hit ? hit.id : null;
+}
+
+// A shop-ticket line is the same line even if its wording changed since.
+const lineKey = (l) => {
+  const label = String((l && l.label) || "").trim().toLowerCase();
+  const ticket = /^shop ticket (\S+)/.exec(label);
+  return ticket ? "ticket " + ticket[1] : label;
+};
+
+// A sale holds its own copy of the cost, taken when the order was started. Cost,
+// expenses or ownership entered on the car afterwards are filled in here, so the
+// profit is right without reopening the order. money = { cost, expenses, deal, shop }.
+export function withCarMoney(sale, money) {
+  if (!money) return sale;
+  const noCost = !num(sale.car_cost);
+  let expenses = sale.car_expenses || [];
+  if (noCost || !expenses.length) {
+    const have = new Set(expenses.map(lineKey));
+    for (const l of [...(money.expenses || []), ...(money.shop || [])]) {
+      if (!num(l.amount) || have.has(lineKey(l))) continue;
+      have.add(lineKey(l));
+      expenses = [...expenses, l];
+    }
+  }
+  // Who owns the car comes from the car itself; the "paid" tick stays on the sale.
+  const kept = sale.buyer && sale.buyer.deal;
+  const deal = hasDeal(money.deal)
+    ? { ...money.deal, paid: !!(kept && kept.paid), paidDate: (kept && kept.paidDate) || "", paidNote: (kept && kept.paidNote) || "" }
+    : kept;
+  return {
+    ...sale,
+    car_cost: noCost ? money.cost || 0 : sale.car_cost,
+    car_expenses: expenses,
+    buyer: deal ? { ...sale.buyer, deal } : sale.buyer,
+  };
+}
+
 // One sale's money, split. `sale` is a sales row (vehicle_price, processing_fee, car_cost, car_expenses, buyer.deal).
 export function dealSplit(sale, people = []) {
   const d = sale && sale.buyer && sale.buyer.deal;

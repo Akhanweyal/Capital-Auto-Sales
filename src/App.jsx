@@ -7,6 +7,7 @@ import {
   fetchAllCars,
   insertCar,
   findCarByVin,
+  fetchAllCarCosts,
   updateCar,
   deleteCar,
   uploadPhoto,
@@ -41,7 +42,7 @@ import { loadDocumentPages, printStoredDocument } from "./lib/recordsPrint.js";
 import { postText } from "./lib/social.js";
 import Shop from "./Shop.jsx";
 import { DealFields, PartnersReport } from "./Deals.jsx";
-import { blankDeal, hasDeal } from "./lib/deals.js";
+import { blankDeal, hasDeal, saleCarId, withCarMoney } from "./lib/deals.js";
 import { fetchCarRecon, linkTicketsToCar, fetchTicketsForVehicle, ticketTotals, STATUS_LABEL } from "./lib/shop.js";
 
 /* ============================================================
@@ -969,6 +970,33 @@ function Admin({ go, say }) {
     if (session) reload();
   }, [session, reload]);
 
+  // Cost, expenses and ownership of the cars that have been sold, for the Sales and
+  // Partners screens (and vehicle files). Looked up again whenever those are opened.
+  const [carMoney, setCarMoney] = useState({});
+  useEffect(() => {
+    if (!session || editing || editingSale || !["sales", "partners", "files"].includes(tab)) return;
+    let live = true;
+    (async () => {
+      const costs = await fetchAllCarCosts();
+      const out = {};
+      for (const s of sales) {
+        const id = saleCarId(s, cars);
+        if (!id || out[id]) continue;
+        let shop = [];
+        if (!num(s.car_cost)) {
+          const g = await fetchCarRecon(id, s.vehicle && s.vehicle.vin).catch(() => null);
+          if (g && g.cost > 0) shop = shopLines(g);
+        }
+        out[id] = { ...(costs[id] || { cost: 0, expenses: [], deal: null }), shop };
+      }
+      if (live) setCarMoney(out);
+    })().catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [session, tab, editing, editingSale, sales, cars]);
+  const salesFull = useMemo(() => sales.map((s) => withCarMoney(s, carMoney[saleCarId(s, cars)])), [sales, cars, carMoney]);
+
   // Kept in a ref (not an effect dependency) so a reload() — itself
   // triggered by this same subscription — doesn't tear down and resubscribe
   // the realtime channel every time new profile data comes back.
@@ -1300,7 +1328,7 @@ function Admin({ go, say }) {
 
         {!editing && !editingSale && tab === "sales" && (
           <SalesList
-            sales={sales}
+            sales={salesFull}
             onNew={() => setEditingSale({})}
             onEdit={(sale) => setEditingSale({ sale })}
             onDelete={async (sale) => {
@@ -1322,13 +1350,13 @@ function Admin({ go, say }) {
 
         {!editing && !editingSale && tab === "documents" && <DocumentsAudit notify={notify} cars={cars} />}
 
-        {!editing && !editingSale && tab === "files" && <VehicleFiles cars={cars} sales={sales} notify={notify} />}
+        {!editing && !editingSale && tab === "files" && <VehicleFiles cars={cars} sales={salesFull} notify={notify} />}
 
         {!editing && !editingSale && tab === "shop" && <Shop cars={cars} notify={notify} isAdmin={!!profile && profile.role === "admin"} />}
 
         {!editing && !editingSale && tab === "partners" && (
           <PartnersReport
-            sales={sales}
+            sales={salesFull}
             onTogglePaid={async (sale, paid) => {
               const deal = { ...sale.buyer.deal, paid, paidDate: paid ? sale.buyer.deal.paidDate || new Date().toISOString().slice(0, 10) : "" };
               try {
@@ -3423,6 +3451,7 @@ function SalesList({ sales: allSales, onNew, onEdit, onDelete }) {
                     ` · ${s.updated_at && s.created_at && new Date(s.updated_at) - new Date(s.created_at) < 10000 ? "added" : "updated"} by ${s.updated_by} ${timeAgo(s.updated_at)}`}
                 </p>
                 <div className="chips">
+                  {!(num(s.car_cost) > 0) && <span className="chip chip-warn">No purchase cost — profit too high</span>}
                   {s.finalized ? (
                     <span className="chip chip-live">Finalized</span>
                   ) : (

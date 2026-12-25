@@ -8,3 +8,6 @@ dist
 # local tool state, not part of the site
 .claude-flow/
 .swarm/
+
+# private profit tracker exports
+Dealership Profit Tracker*.csv
