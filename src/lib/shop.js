@@ -209,11 +209,14 @@ export function reconByCar(tickets, settings) {
   return out;
 }
 
+// Ticket numbers stay short. A longer one (a phone or VIN typed into the number box) is
+// ignored here, so it can't drag every later ticket up with it.
+export const MAX_TICKET_DIGITS = 6;
 export function nextTicketNumber(tickets) {
   let max = 1000;
   tickets.forEach((t) => {
     const m = /(\d+)$/.exec(t.num || "");
-    if (m) max = Math.max(max, +m[1]);
+    if (m && m[1].length <= MAX_TICKET_DIGITS) max = Math.max(max, +m[1]);
   });
   return "T-" + (max + 1);
 }

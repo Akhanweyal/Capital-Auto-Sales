@@ -21,6 +21,7 @@ import {
   monthlyTable,
   reconByCar,
   nextTicketNumber,
+  MAX_TICKET_DIGITS,
   tablesMissing,
   fetchTickets,
   saveTicket,
@@ -407,6 +408,7 @@ function TicketForm({ initial, tickets, cars, settings, notify, isAdmin, mechani
   const save = async (stay) => {
     if (dealer && !t.carId && !t.vehicle.vin) return notify("Pick the inventory car (or enter its VIN) for dealer work.");
     if (!(t.num || "").trim()) return notify("Enter the ticket number.");
+    if (new RegExp(`\\d{${MAX_TICKET_DIGITS + 1},}`).test(t.num)) return notify("That ticket number is too long. Use a short one, like T-1012.");
     if (!dealer && !own && !t.customer.name.trim()) return notify("Add the customer's name.");
     // A dealer ticket entered with just a VIN: link it to the inventory car with that VIN,
     // so its cost follows the car into the sale's expenses.
