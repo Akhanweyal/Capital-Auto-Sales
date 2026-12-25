@@ -686,3 +686,6 @@ html,body{max-width:100%;overflow-x:hidden}
 /* vehicle search bar shown above the vehicle lists */
 .vsearch{display:flex;align-items:center;gap:12px;margin:0 0 14px}
 .vsearch input{flex:1;min-width:0;border:1px solid var(--line);padding:10px 12px;font:inherit}
+
+/* website visitor counts on the inventory screen */
+.visit-line{margin:-6px 0 14px;font-size:.95rem}

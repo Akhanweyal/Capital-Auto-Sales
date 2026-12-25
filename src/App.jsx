@@ -36,6 +36,8 @@ import { decodeVin, isValidVinFormat, isValidVin, extractVin } from "./lib/vin.j
 import { readVehicleDocument, imagesForAI, interpretAIReading } from "./lib/auctionDoc.js";
 import { DOC_CATEGORIES, uploadDocument, fetchDocuments, signedDocUrl, deleteDocument, docPerms } from "./lib/documents.js";
 import { VehicleSearch, vehicleMatches } from "./VehicleSearch.jsx";
+import { track, markStaffDevice } from "./lib/stats.js";
+import { useSiteStats, VisitorSummary, CarViews } from "./SiteStats.jsx";
 import { logTestDrive, fetchTestDrives, fetchAllTestDrives, markReturned, OPERATOR_TYPES } from "./lib/testDrives.js";
 import { buildVehicleRecords, recordsToCsv, RETENTION_YEARS, STATUS_TEXT } from "./lib/records.js";
 import { loadDocumentPages, printStoredDocument } from "./lib/recordsPrint.js";
@@ -280,6 +282,25 @@ export default function App() {
       live = false;
     };
   }, [isAdmin, say]);
+
+  // Visitor counts: one for the site, one per car looked at, and taps on call / text links.
+  const viewedId = !isAdmin && path.startsWith("/car/") ? path.slice(5) : null;
+  const viewedCar = viewedId && cars.some((c) => c.id === viewedId) ? viewedId : null;
+  useEffect(() => {
+    if (!isAdmin) track("site");
+  }, [isAdmin]);
+  useEffect(() => {
+    if (viewedCar) track("car", viewedCar);
+  }, [viewedCar]);
+  useEffect(() => {
+    if (isAdmin) return;
+    const onClick = (e) => {
+      const a = e.target.closest && e.target.closest('a[href^="tel:"], a[href^="sms:"]');
+      if (a) track(a.getAttribute("href").startsWith("tel:") ? "call" : "text", viewedCar);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [isAdmin, viewedCar]);
 
   if (!configured) return <NotConfigured />;
 
@@ -928,6 +949,9 @@ function Admin({ go, say }) {
   const [profile, setProfile] = useState(null);
   const [profileReady, setProfileReady] = useState(false);
   docPerms.canDelete = !!profile && profile.role === "admin";
+  useEffect(() => {
+    if (session) markStaffDevice();
+  }, [session]);
   const [cars, setCars] = useState([]);
   const [leads, setLeads] = useState([]);
   const [sales, setSales] = useState([]);
@@ -1443,6 +1467,7 @@ function Inventory({ cars, onEdit, onAdd, onSell, patch, remove, notify }) {
   const inGroup = show === "all" ? cars : cars.filter(INVENTORY_GROUPS[show].test);
   const shown = inGroup.filter((c) => vehicleMatches(q, c.year, c.make, c.model, c.trim, c.color, c.vin));
   const toggle = (k) => setShow((cur) => (cur === k ? "all" : k));
+  const { stats, missing: statsMissing } = useSiteStats();
 
   if (!cars.length)
     return (
@@ -1482,6 +1507,8 @@ function Inventory({ cars, onEdit, onAdd, onSell, patch, remove, notify }) {
         </p>
       )}
 
+      <VisitorSummary stats={stats} missing={statsMissing} />
+
       <VehicleSearch value={q} onChange={setQ} shown={shown.length} total={inGroup.length} />
 
       <div className="rows">
@@ -1497,6 +1524,7 @@ function Inventory({ cars, onEdit, onAdd, onSell, patch, remove, notify }) {
                 {c.updatedBy &&
                   ` · ${c.updatedAt && c.createdAt && c.updatedAt - c.createdAt < 10000 ? "added" : "updated"} by ${c.updatedBy} ${timeAgo(c.updatedAt)}`}
               </p>
+              {(c.published || (stats && stats.cars && stats.cars[c.id])) && <CarViews stats={stats} carId={c.id} />}
               <div className="chips">
                 {c.sold ? (
                   <span className="chip chip-sold">Sold</span>
